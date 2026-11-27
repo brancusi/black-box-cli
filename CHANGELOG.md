@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- `blackbox original <id…>` copies an original, with its .xmp, from the NAS (through `/VideoSource`, the same on every
+  Mac) into a new temporary folder, and `--open` (`--app "Adobe Lightroom"`) opens the copy: an app that writes
+  beside its files writes beside the copy, never on the NAS. `--to <folder>` keeps the copies somewhere.
+
 ## 0.1.47 (2026-11-27)
 
 - The originals on the NAS are read-only, no longer off limits (AGENTS.md rule 1, the skill): an agent may read,

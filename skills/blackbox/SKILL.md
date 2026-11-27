@@ -51,13 +51,12 @@ also read the same lessons in docs/EDITORS.md.
   `cut.json` (every clip's source file and timecode), kept for good. Earlier ones in
   `~/Library/Application Support/black-box-cli/cuts/` are still listed. **Selects reviews:**
   `~/Black Box/reviews/<id>/` (review.html, review.json, thumbnails; state.jsonl, what the editor picked).
-- **The originals are on the NAS**, reached by the same paths on every Mac (`/VideoSource/…`, `/AssetSource/…`, as
-  `source_path` and `original` print them; never a `/Volumes/…` mount). They're read-only: reading,
-  copying off or opening one the user asks for is fine, writing never is (no renaming, moving, deleting or new
-  files there). It holds the only copies, so to open one in an app that writes beside its files (Lightroom, which
-  writes XMP; Resolve), copy it to this Mac first and open the copy. The NAS is slow and shared: find the file with
-  `blackbox` first and go straight to it; don't browse. For looking, work from proxies, transcripts and `blackbox
-  frame`; if a clip has no proxy, say so.
+- **The originals are on the NAS**, reached by the same paths on every Mac (`/VideoSource/media/…`, as `original`
+  prints them; never a `/Volumes/…` mount). They're read-only: never rename, move, delete or write anything there.
+  To open or edit an original (a raw in Lightroom, which writes .xmp files beside it), always work on a copy:
+  `blackbox original <id> --open --app "Adobe Lightroom"` copies it, with its .xmp, into a new temporary folder and
+  opens the copy (`--to <folder>` to keep it somewhere). Never open an original in place. For looking, work from
+  proxies, transcripts and `blackbox frame`; if a clip has no proxy, say so.
 
 ## Start
 

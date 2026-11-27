@@ -12,6 +12,7 @@
    [black-box-cli.probe :as probe]
    [black-box-cli.out :as out]
    [black-box-cli.setup :as setup]
+   [black-box-cli.originals :as originals]
    [black-box-cli.source :as source]
    [black-box-cli.status :as status]
    [black-box-cli.stills :as stills]
@@ -148,6 +149,7 @@ Nothing prompts. `blackbox <command> --help` for a command's flags and examples.
    ["look"] look/look-cmd
    ["like"] look/like-cmd
    ["source"] source/source-cmd
+   ["original"] originals/original-cmd
    ["shots"] look/shots-cmd
    ["photos"] look/photos-cmd
    ["people"] who/people-cmd
@@ -164,7 +166,7 @@ Nothing prompts. `blackbox <command> --help` for a command's flags and examples.
 (def ^:private reads-index
   "The commands that read the index, which bring it up to date first (status/refresh!)."
   #{["search"] ["line"] ["transcript"] ["footage"] ["edl" "new"] ["online"] ["review" "new"] ["frame"] ["still" "new"] ["look"] ["like"]
-    ["source"] ["shots"] ["photos"] ["people"] ["whose"]})
+    ["source"] ["original"] ["shots"] ["photos"] ["people"] ["whose"]})
 
 (defn- meta!
   "media_meta for a command that reads it, or error.code no-meta."

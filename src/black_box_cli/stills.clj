@@ -116,7 +116,7 @@
 
 ;; ------------------------------------------------------------------------------------------------ commands
 
-(defn- out-dir
+(defn out-dir
   "The folder `--out` names, absolute, or a usage error when it's somewhere the CLI never writes: media_meta, the NAS
   or the originals' mounts (AGENTS.md rules 1 and 2)."
   [{:keys [meta home]} dir]

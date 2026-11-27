@@ -29,9 +29,10 @@ The footage is irreplaceable. When a rule and a request conflict, stop and ask t
    `/Volumes/<nas>/…`, which differs from one editing station to the next. Never write there: never rename, move,
    delete or create a file or folder, and never open an original in an app that writes beside it (Lightroom's XMP
    files, Resolve's caches); copy it to this Mac and open the copy. The NAS is slow and shared: look it up from
-   `media_meta` first, and go to the one file you need, not a browse. The CLI itself
-   still works from `media_meta` only (proxies, transcripts, embeddings); a clip without a proxy is reported, never
-   fetched from the NAS.
+   `media_meta` first, and go to the one file you need, not a browse. The CLI works from `media_meta` (proxies,
+   transcripts, embeddings); a clip without a proxy is reported, never fetched from the NAS. One command reads the
+   originals: `original` copies one (with its .xmp) from `/VideoSource/<rel>` into a new folder on this Mac, to open
+   there.
 2. **`media_meta` is read-only.** Never write, rename, move or delete anything in it, never create a folder there,
    and never set Dropbox's ignore flag (`com.apple.fileprovider.ignore#P`) on anything in Dropbox: on a synced file
    it deletes it from every Mac. New kinds of data in `media_meta` are made by Black Box; ask for a change to a

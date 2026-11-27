@@ -248,6 +248,19 @@
                 "a tripod; same picture). similar are look-alikes it couldn't confirm. id is the picture index's frame\n"
                 "(for `frame`, `like`, `still new`); original is the file's path on the NAS, shown, never opened.\n"
                 "It finds copies, not ideas: for pictures like a reference, use `look` or `like`.\n")}
+   {:path ["original"] :phase 14
+    :summary "a copy of an original on this Mac, with its .xmp, to open and edit safely (the original is only read)"
+    :args [{:arg "what" :many true :doc "a frame or photo id, a line id or a file name; several at once"}]
+    :flags (-> [{:flag "--open" :doc "open the copies (in each file's default app, or --app)"}
+                {:flag "--app" :value "name" :doc "the app to open them in, e.g. \"Adobe Lightroom\""}
+                {:flag "--to" :value "folder" :doc "copy into a new folder here (default: this Mac's temporary folder)"}]
+               (into (output-flags false)))
+    :examples ["blackbox original <photo id> --open --app \"Adobe Lightroom\"" "blackbox original P0001.ARW --to ~/Desktop"
+               "blackbox original <frame id> <line id>"]
+    :about (str "Reads each original from the NAS through /VideoSource (Black Box keeps it the same on every Mac) and\n"
+                "copies it, with the sidecars beside it (a raw's .xmp), into a new folder: nothing is ever written on\n"
+                "the NAS, and an app that writes beside its files (Lightroom's XMP) writes beside the copies. A clip's\n"
+                "original can be gigabytes; for a picture from it, `still new` is quicker.\n")}
    {:path ["photos"] :phase 14
     :summary "photos (a photo camera's or a phone's, raw or not): every one in scope, newest first, or by what's in them"
     :args [{:arg "words" :many true :optional true :doc "what's in them, e.g. sculpture on the beach at dusk"}]
