@@ -3,7 +3,9 @@
 ## Unreleased
 
 - A still's look is `filmic` unless named (`still new`, Pull still in a review): most footage is shot log and exposed
-  over, and `neutral` came back too bright. `--look neutral` still gives the old one.
+  over, and `neutral` came back too bright. `--look neutral` still gives the old one. With Black Box's
+  filmic/2 and neutral/2, a log frame shot over is brought down to scene grey (at most 2.5 stops, never up), and
+  `still show` says by how much (`exposure`, e.g. `-1.86 EV`).
 - Two stills asked for in the same second (Pull still pressed twice) no longer fail: the second gets its own folder.
 - `blackbox original <id…>` copies an original, with its .xmp, from the NAS (through `/VideoSource`, the same on every
   Mac) into a new temporary folder, and `--open` (`--app "Adobe Lightroom"`) opens the copy: an app that writes

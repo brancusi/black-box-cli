@@ -61,7 +61,7 @@
                                                          :items [{:n 1 :state "fetching"}
                                                                  {:n 2 :state "done" :width 3840 :height 2160
                                                                   :camera "ILME-FX3" :input "slog3-sgamut3cine"
-                                                                  :look_version "filmic/1" :t_frame 21.4797
+                                                                  :look_version "filmic/2" :t_frame 21.4797 :exposure_ev -1.86
                                                                   :flags ["not_camera_original"]}]})})
         res (run app "still" "new" frame-id "C5274.MP4@21.5=quote" "--tiff")
         folder (str (fs/path local "stills" (:id res)))]
@@ -86,12 +86,13 @@
       (spit (str (fs/path folder "quote.tif")) "tiff")
       (spit (str (fs/path folder "C5274_10.010s.jpg")) "jpeg, its tiff still coming")
       (let [shown (run app "still" "show" (:id res))]
-        (is (= ["rendering" "1 of 2" "filmic/1" "ffmpeg 9.0.2"] ((juxt :state :done :look_version :renderer) shown)))
+        (is (= ["rendering" "1 of 2" "filmic/2" "ffmpeg 9.0.2"] ((juxt :state :done :look_version :renderer) shown)))
         (is (= [["C5274_10.010s" "fetching" "" "" "" (str folder "/C5274_10.010s.jpg")]
                 ["quote" "done" "3840x2160" "ILME-FX3" "not_camera_original"
                  (str folder "/quote.jpg, " folder "/quote.tif")]]
                (map (juxt :name :state :size :camera :flags :paths) (:stills shown))))
         (is (some #(str/includes? % "not_camera_original") (:help shown)))
+        (is (= ["" "-1.86 EV"] (map :exposure (:stills shown))) "how far a log frame shot over was brought down")
         (is (= "--cli still status s-1 --format json" (last (calls dir))))))
     (testing "list"
       (is (= [[(:id res) "filmic" 2]] (map (juxt :id :look :stills) (:requests (run app "still" "list"))))))))

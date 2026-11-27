@@ -257,6 +257,9 @@
                                        :camera (str (:camera theirs))
                                        :input (str (:input theirs))
                                        :balance (balance-words (:balance theirs))
+                                       :exposure (if (number? (:exposure_ev theirs))
+                                                   (format "%+.2f EV" (double (:exposure_ev theirs)))
+                                                   "")
                                        :flags (str/join ", " (:flags theirs))
                                        :paths (if (seq files) (str/join ", " (map #(out/home-path % home) files)) "")]
                                       (when (:out doc)

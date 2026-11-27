@@ -206,8 +206,9 @@ looks are `neutral`, `filmic` (0.39.0), `rec709` and `log`). Black Box answers `
 writes `request.json` (`{schema, request, look, formats, asked_at, items}`, items with `source_name` and `tc` too),
 created new. If Black Box can't take it, the empty folder is removed and nothing is kept. `still show` runs `still
 status <request>` and reads `{state, items: [{n, state, width, height, camera, input, look_version, t_frame,
-flags, balance, error {code, message}}]}` (`balance` the gains used, shown as `r g b`): `camera` the model (`ILME-FX3`), `input` what was decoded (`slog3-sgamut3cine`,
-`hlg-bt2020`, `rec709`), `look_version` like `neutral/1`, `t_frame` the time of the frame rendered, `flags`
+flags, balance, exposure_ev, error {code, message}}]}` (`balance` the gains used, shown as `r g b`; `exposure_ev`
+how far a log frame shot over was brought down, by neutral/2 and filmic/2, null when not, shown as `-1.86 EV`): `camera` the model (`ILME-FX3`), `input` what was decoded (`slog3-sgamut3cine`,
+`hlg-bt2020`, `rec709`), `look_version` like `filmic/2`, `t_frame` the time of the frame rendered, `flags`
 `["not_camera_original"]` for an edited export (rendered as plain Rec.709 with the look's grade). The answer also has
 `renderer` (e.g. `ffmpeg 9.0.2`); an item may be `fetching` while its files come over, and has `files [{name,
 size, sha256}]`. Item errors: `no_original`, `bad_time`, `decode_failed`, `unsupported_input` (PQ, Dolby
