@@ -24,6 +24,11 @@
   colourist."
   ["neutral" "filmic" "rec709" "log"])
 
+(def default-look
+  "The look a still gets unless one is named: filmic (owner, 2026-11-27), since most footage is shot log and exposed
+  over, and neutral came back too bright."
+  "filmic")
+
 (def ^:private schema "black-box-cli.still/1")
 
 (def ^:private request-file "request.json")
@@ -151,9 +156,7 @@
       (out/fail! "invalid-stills" (str (count problems) " problem" (when (next problems) "s") "; nothing was sent")
                  {:problems problems :help ["Fix them and run it again" "Run `blackbox still new --help` for the forms"]}))
     (let [dir (:stills (index/paths ctx))
-          folder (fs/path dir (str (cuts/stamp) "-" look-name))
-          _ (fs/create-dirs dir)
-          _ (fs/create-dir folder)
+          folder (fs/path (cuts/new-folder! dir (str (cuts/stamp) "-" look-name)))
           formats (if (:tiff opts) ["jpeg" "tiff16"] ["jpeg"])
           numbered (vec (map-indexed (fn [i it] (apply array-map :n (inc i) (mapcat identity it))) items))
           [ans err] (app/ask env ["still" "request" "--out" (str folder)]

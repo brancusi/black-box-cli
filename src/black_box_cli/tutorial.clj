@@ -187,7 +187,7 @@
            ["blackbox still show 20261124T080000Z-kiln --wait" "waits until the stills are back, with their paths"]
            ["blackbox still list" "every request and where it stands"]
            ["blackbox original k7f3q2ab.f12 --open --app \"Adobe Lightroom\"" "a copy of the raw and its .xmp, opened to edit"]]
-    :tips ["Looks: neutral (the house look), filmic, rec709, or log for a colourist."
+    :tips ["Looks: filmic (the default), neutral, rec709, or log for a colourist."
            "It takes minutes; your agent tells you when they're ready."
            "Too warm or too cool? Ask it to balance on something white in the shot."]}])
 

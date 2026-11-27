@@ -61,19 +61,19 @@
                                                          :items [{:n 1 :state "fetching"}
                                                                  {:n 2 :state "done" :width 3840 :height 2160
                                                                   :camera "ILME-FX3" :input "slog3-sgamut3cine"
-                                                                  :look_version "neutral/1" :t_frame 21.4797
+                                                                  :look_version "filmic/1" :t_frame 21.4797
                                                                   :flags ["not_camera_original"]}]})})
         res (run app "still" "new" frame-id "C5274.MP4@21.5=quote" "--tiff")
         folder (str (fs/path local "stills" (:id res)))]
     (is (= 0 (:exit res)))
-    (is (str/ends-with? (:id res) "-neutral") "the default look")
+    (is (str/ends-with? (:id res) "-filmic") "the default look")
     (is (= ["s-1" "queued"] ((juxt :request :state) res)))
     (is (= [[1 "C5274_10.010s" "C5274.MP4" "0:10.0"] [2 "quote" "C5274.MP4" "0:21.5"]]
            (map (juxt :n :name :file :at) (:stills res))))
     (testing "Black Box is told where to put them, and sent the originals by sha256"
       (is (= [(str "--cli still request --out " folder " --format json")] (calls dir)))
       (let [sent (json/parse-string (slurp (str (fs/path dir "sent"))) true)]
-        (is (= ["black-box-cli.still/1" "neutral" ["jpeg" "tiff16"]] ((juxt :schema :look :formats) sent)))
+        (is (= ["black-box-cli.still/1" "filmic" ["jpeg" "tiff16"]] ((juxt :schema :look :formats) sent)))
         (is (= [{:n 1 :rel "media/2026/09/16/src/fx3/C5274.MP4" :sha256 (apply str (repeat 64 "a")) :t 10.01
                  :name "C5274_10.010s"}
                 {:n 2 :rel "media/2026/09/16/src/fx3/C5274.MP4" :sha256 (apply str (repeat 64 "a")) :t 21.5
@@ -86,7 +86,7 @@
       (spit (str (fs/path folder "quote.tif")) "tiff")
       (spit (str (fs/path folder "C5274_10.010s.jpg")) "jpeg, its tiff still coming")
       (let [shown (run app "still" "show" (:id res))]
-        (is (= ["rendering" "1 of 2" "neutral/1" "ffmpeg 9.0.2"] ((juxt :state :done :look_version :renderer) shown)))
+        (is (= ["rendering" "1 of 2" "filmic/1" "ffmpeg 9.0.2"] ((juxt :state :done :look_version :renderer) shown)))
         (is (= [["C5274_10.010s" "fetching" "" "" "" (str folder "/C5274_10.010s.jpg")]
                 ["quote" "done" "3840x2160" "ILME-FX3" "not_camera_original"
                  (str folder "/quote.jpg, " folder "/quote.tif")]]
@@ -94,7 +94,7 @@
         (is (some #(str/includes? % "not_camera_original") (:help shown)))
         (is (= "--cli still status s-1 --format json" (last (calls dir))))))
     (testing "list"
-      (is (= [[(:id res) "neutral" 2]] (map (juxt :id :look :stills) (:requests (run app "still" "list"))))))))
+      (is (= [[(:id res) "filmic" 2]] (map (juxt :id :look :stills) (:requests (run app "still" "list"))))))))
 
 (deftest a-filmic-still-with-a-white-point
   (let [{:keys [run]} (runner)

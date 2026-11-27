@@ -289,7 +289,7 @@ Full-resolution, graded stills rendered from the camera originals by the mini, f
 
 **Tips:**
 
-- Looks: neutral (the house look), filmic, rec709, or log for a colourist.
+- Looks: filmic (the default), neutral, rec709, or log for a colourist.
 - It takes minutes; your agent tells you when they're ready.
 - Too warm or too cool? Ask it to balance on something white in the shot.
 

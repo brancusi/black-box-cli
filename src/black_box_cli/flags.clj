@@ -194,8 +194,8 @@
    {:path ["still" "new"] :phase 12
     :summary "stills from the originals, native size, in a look: the mini renders them (minutes); still show has the paths"
     :args [{:arg "what" :many true :doc "a frame id, a line id, or file@time (as `frame` takes them); add =name to name the file, ~white=x,y or ~gains=r,g,b to balance it"}]
-    :flags (-> [{:flag "--look" :value "neutral|filmic|rec709|log" :default "neutral"
-                 :doc "neutral: the house look (default); filmic: neutral, a film curve and grain; rec709: the camera's conversion only; log: ungraded"}
+    :flags (-> [{:flag "--look" :value "filmic|neutral|rec709|log" :default "filmic"
+                 :doc "filmic: a film curve, split toning and grain (default); neutral: gentle and slightly warm; rec709: the camera's conversion only; log: ungraded"}
                 {:flag "--tiff" :doc "a 16-bit TIFF beside each JPEG"}
                 {:flag "--out" :value "folder" :doc "also copy each still here when it's done (never over a file)"}]
                (into (output-flags false)))

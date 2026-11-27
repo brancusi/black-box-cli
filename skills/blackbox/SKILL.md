@@ -217,8 +217,8 @@ at most), ungraded. For a picture to publish (a website, print, a press kit, a p
 
 1. `blackbox still new k7f3q2ab.f12 C5274.MP4@40=unloading k7f3q2ab.41=quote` takes frame ids, line ids (where
    the line starts), photo ids and file@time, several at once; `=name` names the file (default: the original's
-   name and time; a photo's, its name). `--look neutral` (the default, the house look: gentle and slightly warm), `filmic` (neutral with a film
-   curve, cool shadows, warm highlights and fine grain), `rec709` (the camera maker's conversion only) or `log`
+   name and time; a photo's, its name). `--look filmic` (the default: a film curve, cool shadows, warm highlights and fine grain), `neutral`
+   (gentle and slightly warm; it can come out bright on log footage exposed over), `rec709` (the camera maker's conversion only) or `log`
    (ungraded, for a colourist); `--tiff` adds a 16-bit TIFF beside each JPEG.
    A look never guesses a white balance: a shot that looks too warm or cool was shot that way. Look at the
    proxy frame, find something white or grey in the scene (a wall, a crate, paper) and add `~white=x,y` to that

@@ -52,15 +52,6 @@
     (catch clojure.lang.ExceptionInfo e
       (if-let [err (out/error-of e)] [nil (str what ": " (:message err))] (throw e)))))
 
-(defn- new-folder!
-  "A new folder in `dir`, named by the time (and -2, -3 … for another in the same second): created, never reused."
-  [dir]
-  (let [stamp (cuts/stamp)]
-    (some (fn [n]
-            (let [f (fs/path dir (if (= 1 n) stamp (str stamp "-" n)))]
-              (try (fs/create-dir f) f (catch java.nio.file.FileAlreadyExistsException _ nil))))
-          (range 1 100))))
-
 (defn- size-words [n]
   (let [mb (/ (double n) 1e6)]
     (if (>= mb 1000) (format "%.1f GB" (/ mb 1000)) (format "%.1f MB" mb))))
@@ -86,7 +77,7 @@
                  {:problems problems :help ["Fix them and run it again" "Run `blackbox original --help` for the forms"]}))
     (let [dir (or to (base-dir env))
           _ (fs/create-dirs dir)
-          folder (new-folder! dir)
+          folder (fs/path (cuts/new-folder! dir (cuts/stamp)))
           copied (mapv (fn [{:keys [from] :as it}]
                          (let [files (into [from] (sidecars from))
                                copies (mapv #(str (fs/copy % (fs/path folder (fs/file-name %)) {:copy-attributes true}))

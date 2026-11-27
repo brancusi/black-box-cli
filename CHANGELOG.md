@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- A still's look is `filmic` unless named (`still new`, Pull still in a review): most footage is shot log and exposed
+  over, and `neutral` came back too bright. `--look neutral` still gives the old one.
+- Two stills asked for in the same second (Pull still pressed twice) no longer fail: the second gets its own folder.
 - `blackbox original <id…>` copies an original, with its .xmp, from the NAS (through `/VideoSource`, the same on every
   Mac) into a new temporary folder, and `--open` (`--app "Adobe Lightroom"`) opens the copy: an app that writes
   beside its files writes beside the copy, never on the NAS. `--to <folder>` keeps the copies somewhere.

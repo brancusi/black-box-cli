@@ -250,11 +250,11 @@
 
 (defn pull-still!
   "The page's Pull still: `what` (a photo's frame id, or `<rel>@<seconds>` for the frame under the playhead) asked
-  of the mini, full size from the original, as `still new` would (`look`, default neutral)."
+  of the mini, full size from the original, as `still new` would (`look`, default filmic)."
   [ctx {:keys [what look]}]
   (if-not (and (string? what) (re-matches #"[A-Za-z2-7]{8}\.[fF][0-9]+|[^@=~]+@[0-9]+(\.[0-9]+)?" what))
     {:error {:code "usage" :message "a still is a photo's id or a clip's rel@seconds"} :help []}
-    (answer #(stills/new-cmd (assoc ctx :opts {:look (or (some #{look} stills/looks) "neutral")} :args {:what [what]})))))
+    (answer #(stills/new-cmd (assoc ctx :opts {:look (or (some #{look} stills/looks) stills/default-look)} :args {:what [what]})))))
 
 (defn still-status
   "Where the still request `id` stands, for the page: stills/status, or an error."
