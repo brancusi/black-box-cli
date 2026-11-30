@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.48 (2026-11-30)
 
 - `online` away from the NAS: when Black Box points `/VideoSource` at this Mac's remote folder, it first asks Black
   Box Source, through Black Box (0.46.1 or later), for the edit's clips and synced recorders with their roll, waits
