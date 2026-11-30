@@ -416,15 +416,17 @@
 (defn- fetch-originals!
   "Away from the NAS: asks Black Box Source, through Black Box, for the `wanted` clips of edit `id` and waits until
   they're on this Mac (`--timeout` minutes), or stops `online` with what to do. {:request :line}."
-  [{:keys [env opts]} here folder id title wanted]
+  [{:keys [env opts say]} here folder id title wanted]
   (when-not (:connected here)
     (out/fail! "not_connected" (str "this Mac is away from the NAS (/VideoSource is " (:folder here)
                                     ") and isn't connected to Black Box Source, which sends the originals")
                {:help (remote/help-for "not_connected")}))
   (let [poll-ms (long (* 1000 (or (some-> (get env "BLACKBOX_REMOTE_POLL_S") parse-double) 10.0)))
+        ;; the flag's default; the review page's Import calls online without flags
+        minutes (or (:timeout opts) 60)
         started (System/currentTimeMillis)
-        r (remote/fetch! env folder title wanted {:poll-ms poll-ms :deadline (+ started (* 60000 (:timeout opts)))
-                                                  :say out/note!})
+        r (remote/fetch! env folder title wanted {:poll-ms poll-ms :deadline (+ started (* 60000 minutes))
+                                                  :say (or say out/note!)})
         took (quot (- (System/currentTimeMillis) started) 1000)
         failed (filter #(#{"failed" "cancelled"} (:state %)) (:pieces r))]
     (when-let [e (:error r)]
@@ -432,7 +434,7 @@
                  {:help (remote/help-for (:code e))}))
     (when-not (:over r)
       (out/fail! "still-fetching" (str "the originals are still coming from Black Box Source (" (remote/progress (:pieces r))
-                                       " after " (:timeout opts) "m); nothing was built in Resolve")
+                                       " after " minutes "m); nothing was built in Resolve")
                  {:help [(str "Run `blackbox online " id "` again (in the background): it waits for the same request, "
                               (:request r) ", instead of asking again")
                          (str "Run `BlackBox --cli remote status " (:request r) "` to see how it's going")]}))
@@ -478,7 +480,8 @@
         [segments short] (resolve/with-handles segments handles)
         ;; away from the NAS, Black Box Source sends the originals (partial: only what the edit needs) to where
         ;; /VideoSource then points, so Resolve is given them there, as the same project finds them on the NAS later
-        here (when-not (or (:originals opts) (:no-fetch opts)) (remote/where (:env ctx)))
+        ;; --proxies: nothing fetched, the proxies stand in for the originals (resolve/plan)
+        here (when-not (or (:originals opts) (:no-fetch opts) (:proxies opts)) (remote/where (:env ctx)))
         originals (or (some-> (:originals opts) fs/expand-home str)
                       (when (:remote? here) (originals/root (:env ctx))))
         segments (mapv #(assoc % :original (resolve/original % originals)) segments)
@@ -499,7 +502,16 @@
                          ;; the mini republishes the sync map as it gets better: sync with the newest here
                          (sync/build! {:meta (:meta ctx) :index-path idx})
                          (resolve/synced-audio idx segments originals)))
-        warnings (-> (vec warnings) (into short) (into weak))
+        ;; a recorder's proxy is its whole WAV: the sound itself
+        audio (if (:proxies opts)
+                (mapv (fn [a] (if-let [p (some->> (:rel a) (archive/proxy-of (:meta ctx)))] (assoc a :source_path (str p)) a))
+                      audio)
+                audio)
+        no-proxy (when (:proxies opts)
+                   (keep-indexed (fn [i s] (when-not (:play_path s)
+                                             (str "clip " (inc i) " (" (:source_name s) ") has no proxy on this Mac: it's left out")))
+                                 segments))
+        warnings (-> (vec warnings) (into short) (into weak) (into no-proxy))
         rate (cuts/timeline-rate segments)
         said (when-not (:no-subtitles opts)
                (resolve/subtitles (index/require-index! ctx) (archive/version-of opts) segments rate subs-in))
@@ -534,7 +546,12 @@
                                                   " (in the Subtitles bin: drag them onto it)")))
                            :else "none: nothing is said in these clips")
               :warnings (if (seq warnings) warnings "none")]
-        with-remote (fn [line] (if line (concat (drop-last 2 head) [:remote line] (take-last 2 head)) head))]
+        with-remote (fn [line] (cond
+                                 line (concat (drop-last 2 head) [:remote line] (take-last 2 head))
+                                 (:proxies opts) (concat (drop-last 2 head)
+                                                         [:from "the proxies (--proxies): nothing fetched; the originals come later"]
+                                                         (take-last 2 head))
+                                 :else head))]
     (if (:dry-run opts)
       [(apply array-map (concat (with-remote (when wanted
                                                (let [files (count (distinct (map :rel wanted)))]
@@ -556,7 +573,8 @@
             spoken-srt (when (and srt (seq spoken)) (fs/path folder (str "online-" stamp "-spoken.srt")))
             _ (when spoken-srt (cuts/write-new! spoken-srt (cuts/srt-text spoken)))
             the-plan (resolve/plan segments {:edl edl :title title :id id :into place :db (:db opts)
-                                             :proxies (not (:no-proxies opts)) :originals originals :audio audio
+                                             :proxies (not (:no-proxies opts)) :stand-ins (:proxies opts)
+                                             :originals originals :audio audio
                                              :rate rate :subtitles srt :spoken spoken-srt})
             plan-path (fs/path folder (str "online-" stamp "-plan.json"))
             _ (cuts/write-new! plan-path (json/generate-string the-plan {:pretty true}))
@@ -611,6 +629,9 @@
                       (if got
                         (str " didn't come from Black Box Source: `BlackBox --cli remote status " (:request got) "` says why")
                         " weren't found: mount the NAS, or pass --originals <the folder that holds media/>")))
+           (:proxies opts)
+           (conj (str "The timeline plays the proxies (960×540): for the originals, run `blackbox online " id
+                      "` without --proxies (away from the NAS it fetches them first)"))
            true (conj (str "Run `blackbox online " id "` again for another timeline (--pre/--post to change the roll)")))]))))
 
 (defn list-cmd

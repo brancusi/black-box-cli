@@ -157,7 +157,8 @@
                  :doc "auto (default): the open project (an untitled one too), or a new one when Resolve wasn't running; current; new-project"}
                 {:flag "--db" :value "name" :doc "the Resolve database to use (`local` for this Mac's); default the current one"}
                 {:flag "--originals" :value "folder" :doc "where the NAS's media/ folder is mounted, if not where the index says"}
-                {:flag "--no-fetch" :doc "away from the NAS: don't ask Black Box Source for the clips (Resolve shows them offline, or the proxies)"}
+                {:flag "--proxies" :doc "build the timeline from the proxies, at once: nothing fetched (away from the NAS, for a rough cut; its originals come later)"}
+                {:flag "--no-fetch" :doc "away from the NAS: don't ask Black Box Source for the clips (only those already on this Mac are used)"}
                 {:flag "--timeout" :value "minutes" :parse :int :default 60 :doc "away from the NAS: how long to wait for the clips (default 60)"}
                 {:flag "--no-proxies" :doc "don't link the proxies to the originals"}
                 {:flag "--no-audio" :doc "don't lay in the recorders synced with each clip (A2 up)"}

@@ -471,6 +471,11 @@ header.top .langs button { padding: 0 10px; }
     <span class="flabel">To import</span>
     <div class="frow"><span class="count" id="count">Nothing to import</span><button class="ghost" id="all" title="Each clip shown, with its in and out, as a subclip (none twice)">Add all shown</button><button class="ghost" id="clear">Clear</button></div>
   </div>
+  <div class="fgroup" id="from-g" style="display:none" title="This Mac is away from the NAS: Black Box points /VideoSource at its remote folder">
+    <span class="flabel">Away from the NAS</span>
+    <div class="segc" data-for="from"><button data-v="proxies" class="on" title="The proxies, at once: for a rough cut; the originals come later">Proxies</button><button data-v="originals" title="The camera originals, fetched from Black Box Source first: a minute or more for each few clips">Originals</button></div>
+    <input type="hidden" id="from" value="proxies">
+  </div>
   <div class="fgroup">
     <span class="flabel">Handles</span>
     <div class="frow">
@@ -493,7 +498,7 @@ header.top .langs button { padding: 0 10px; }
     <div class="segc" data-for="subs"><button data-v="en" class="on" title="What's said, a line said in another language as its English">English</button><button data-v="spoken" title="What's said, as it was said">As spoken</button></div>
     <input type="hidden" id="subs" value="en">
   </div>
-  <button class="go" id="go" disabled>Import into Resolve <kbd>⌘</kbd><kbd>↵</kbd></button>
+  <button class="go" id="go" disabled><span id="go-t">Import into Resolve</span> <kbd>⌘</kbd><kbd>↵</kbd></button>
   <div class="status" id="status"></div>
 </footer>
 <div class="sheet" id="sheet"></div>
@@ -1165,6 +1170,7 @@ header.top .langs button { padding: 0 10px; }
       Array.prototype.forEach.call(g.children, function (x) { x.classList.toggle("on", x === b); });
       if (g.dataset.for === "lang") setLang(b.dataset.v);
       else if (g.dataset.for === "into" || g.dataset.for === "subs") $(g.dataset.for).value = b.dataset.v;
+      else if (g.dataset.for === "from") { $("from").value = b.dataset.v; goLabel(); }
       else $("audio").checked = b.dataset.v === "on";
     });
   });
@@ -2160,6 +2166,17 @@ header.top .langs button { padding: 0 10px; }
 
   // ---------- importing
   var busy = false;
+  // Away from the NAS, Import brings the proxies (at once) or, when asked, the originals from Black Box Source
+  var REMOTE = false;
+  function fetching() { return REMOTE && $("from").value === "originals"; }
+  function goLabel() {
+    $("go-t").textContent = !REMOTE ? "Import into Resolve" : fetching() ? "Fetch the originals and import" : "Import proxies into Resolve";
+  }
+  function where() {
+    fetch("api/where?t=" + encodeURIComponent(TOKEN)).then(function (r) { return r.json(); }).then(function (w) {
+      REMOTE = !!w.remote; $("from-g").style.display = REMOTE ? "" : "none"; goLabel();
+    }).catch(function () {});
+  }
   var statusTimer = null;
   function status(text, kind) {
     var s = $("status"); s.textContent = text; s.className = "status" + (kind ? " " + kind : "");
@@ -2183,12 +2200,23 @@ header.top .langs button { padding: 0 10px; }
   function doImport() {
     var clips = queue.map(function (x) { var c = clipBy[x.n], o = { n: x.n, start: x.start, end: x.end }; if (c.extra) o.rel = c.rel; return o; });
     busy = true; count(); // the toast says how it's going: nothing in the bar changes size, so the player stays put
-    toast("Importing " + clips.length + " subclip" + (clips.length > 1 ? "s" : "") + " into Resolve…", "From the camera originals" + ($("audio").checked ? ", with the synced recorders" : "") + ". Resolve may start first.");
+    var fromSource = fetching(), n = clips.length + " subclip" + (clips.length > 1 ? "s" : ""), rec = $("audio").checked ? ", with the synced recorders" : "";
+    var head = fromSource ? "Fetching the originals of " + n + " from Black Box Source…" : "Importing " + n + " into Resolve…";
+    var first = fromSource ? "Then they go into Resolve" + rec + ". This takes a minute or more: keep this page open."
+              : REMOTE ? "From the proxies" + rec + " (away from the NAS: the originals come later). Resolve may start first."
+              : "From the camera originals" + rec + ". Resolve may start first.";
+    toast(head, first);
+    // how the fetch is going, from the review's server, until the import answers
+    var progress = fromSource ? setInterval(function () {
+      fetch("api/import/progress?t=" + encodeURIComponent(TOKEN)).then(function (r) { return r.json(); }).then(function (p) {
+        if (busy && p.line) toast(head, p.line + ". Keep this page open.");
+      }).catch(function () {});
+    }, 3000) : null;
     fetch("api/import?t=" + encodeURIComponent(TOKEN), {
       method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ clips: clips, pre: +$("pre").value, post: +$("post").value, into: $("into").value, audio: $("audio").checked, subtitles: $("subs").value })
+      body: JSON.stringify({ clips: clips, pre: +$("pre").value, post: +$("post").value, into: $("into").value, audio: $("audio").checked, subtitles: $("subs").value, fetch: fromSource })
     }).then(function (r) { return r.json(); }).then(function (res) {
-      busy = false; count();
+      busy = false; count(); clearInterval(progress);
       if (res.error) {
         toast("Not imported", res.error.message + (res.help && res.help.length ? " — " + res.help[0] : ""), "err", 20000); return;
       }
@@ -2197,12 +2225,14 @@ header.top .langs button { padding: 0 10px; }
       var warns = Array.isArray(res.warnings) && res.warnings.length ? res.warnings : [];
       // the words as said, for the track above the subtitles: Resolve's scripting can't put them there, the editor drags them
       var spoken = r.as_spoken && r.as_spoken.indexOf("in the Subtitles bin as ") === 0 ? r.as_spoken.slice(24).split(":")[0] : null;
-      toast("✓ Imported into Resolve", r.clips + " clip" + (r.clips == 1 ? "" : "s") + (warns.length ? " · " + warns.length + " warning" + (warns.length > 1 ? "s" : "") + " (hover to read)" : "") +
+      toast(res.media === "proxies" ? "✓ Imported the proxies into Resolve" : "✓ Imported into Resolve", r.clips + " clip" + (r.clips == 1 ? "" : "s") + (warns.length ? " · " + warns.length + " warning" + (warns.length > 1 ? "s" : "") + " (hover to read)" : "") +
             (spoken ? " · words as spoken: drag " + spoken + " from the Subtitles bin onto ST2 at the start" : ""),
             "ok", warns.length || spoken ? 20000 : 6000);
       if (warns.length) $("toast").title = warns.join("\n");
-    }).catch(function (e) { busy = false; count(); toast("Not imported", "The review's server didn't answer (" + e + "): run `blackbox review open " + D.id + "` again.", "err", 20000); });
+    }).catch(function (e) { busy = false; count(); clearInterval(progress); toast("Not imported", "The review's server didn't answer (" + e + "): run `blackbox review open " + D.id + "` again.", "err", 20000); });
   }
+  // /VideoSource is switched in Black Box (with Resolve closed) while this page may be open: asked again on coming back
+  if (SERVER) { where(); window.addEventListener("focus", where); }
   if (SERVER) {
     // One review server serves every review; when it isn't running, this page waits for it and carries on.
     var lost = false, cli = null, updated = false;

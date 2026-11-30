@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- `online --proxies`: the timeline from the proxies, at once (seconds), nothing fetched: each original's proxy
+  stands in for it (a recorder's, its whole WAV). For a rough cut away from the NAS; the originals come later.
+  Resolve links a clip imported this way to its original in place once it's on the Mac (tried on 21.2).
+- The review page away from the NAS: Import brings the proxies (as `online --proxies`) unless the editor picks
+  Originals, which are fetched from Black Box Source first, with how it's going shown on the page. At the office
+  nothing changes. Importing originals there failed at once with "NullPointerException" in 0.1.48 (`online`
+  called without `--timeout`); it now waits up to 60 minutes.
+
 ## 0.1.48 (2026-11-30)
 
 - `online` away from the NAS: when Black Box points `/VideoSource` at this Mac's remote folder, it first asks Black

@@ -20,6 +20,7 @@
    [black-box-cli.people :as people]
    [black-box-cli.photos :as photos]
    [black-box-cli.picture :as picture]
+   [black-box-cli.remote :as remote]
    [black-box-cli.resolve :as resolve]
    [black-box-cli.stills :as stills]
    [black-box-cli.tc :as tc]
@@ -206,8 +207,10 @@
 
 (defn import!
   "The page's Import: the chosen clips ([{:n :start :end}], trimmed or not) of review `doc` as a cut list, handed to
-  `online`. Its output as data, or {:error {:code :message} :help}."
-  [ctx doc {:keys [clips pre post audio subtitles] place :into}]
+  `online`. Away from the NAS it imports the proxies (`online --proxies`, at once), or with `fetch` the originals
+  from Black Box Source (minutes; `:say` in ctx hears how it's going). Its output as data, with `:media`
+  (\"originals\" or \"proxies\"), or {:error {:code :message} :help}."
+  [ctx doc {:keys [clips pre post audio subtitles fetch] place :into}]
   (try
     (let [by (into {} (map (juxt :n identity) (:clips doc)))
           index-path (:index (index/paths ctx))
@@ -226,13 +229,15 @@
                           (seq (:note c)) (assoc :note (:note c)))))
           _ (when (empty? picked) (out/fail! "usage" "no clips were chosen" {:help ["Tick the clips to import"]}))
           text (json/generate-string {:title (str (:title doc) " (selects)") :clips picked})
+          proxies? (and (not (true? fetch)) (:remote? (remote/where (:env ctx))))
           opts {:pre (str (or pre resolve/default-handle)) :post (str (or post resolve/default-handle))
+                :proxies proxies?
                 :into (or place "auto") :no-audio (false? audio) :no-render true :transcripts (:transcripts doc)
                 ;; the page's choice, else the review's (a review made before there was one: English)
                 :subtitles-in (or (#{"en" "spoken"} subtitles) (:subtitles_in doc) "en")}
           [m help] (binding [*in* (java.io.BufferedReader. (java.io.StringReader. text))]
                      (edl/online-cmd (assoc ctx :opts opts :args {:edit "-"})))]
-      (assoc m :help (vec help)))
+      (assoc m :media (if proxies? "proxies" "originals") :help (vec help)))
     (catch clojure.lang.ExceptionInfo e
       (if-let [{:keys [code message help]} (out/error-of e)]
         {:error {:code code :message message} :help (vec help)}
@@ -346,6 +351,7 @@
          stopper (atom nil)
          bin (launcher ctx)
          importing (atom 0)
+         fetching (atom nil) ; how an import's fetch from Black Box Source is going, a line
          handing (atom nil) ; the version handed over to
          handover! (fn [v]
                      (when (compare-and-set! handing nil v)
@@ -402,6 +408,15 @@
 
                        (and (= :post request-method) (= "/api/ping" rest*))
                        {:status 204 :headers {"x-blackbox-cli" (or @handing version/version)}}
+
+                       ;; away from the NAS (Black Box points /VideoSource at this Mac's remote folder), Import
+                       ;; brings the proxies, or the originals from Black Box Source when asked
+                       (and (= :get request-method) (= "/api/where" rest*))
+                       (let [h (remote/where (:env ctx))]
+                         (json-ok {:remote (boolean (:remote? h)) :connected (boolean (:connected h))}))
+
+                       (and (= :get request-method) (= "/api/import/progress" rest*))
+                       (json-ok {:line @fetching})
 
                        ;; around a select: the clips its camera shot before and after, each file's words, its proxy,
                        ;; a still; only of originals the index knows, and only their proxies (never the NAS)
@@ -471,7 +486,8 @@
                                                              version/version "), so it's restarting on " v " now")}
                                        :help ["Reload this page in a few seconds, then press Import again"]}))
                          (do (swap! importing inc)
-                             (try (json-ok (try (import! ctx doc (json/parse-string (slurp body) true))
+                             (reset! fetching nil)
+                             (try (json-ok (try (import! (assoc ctx :say #(reset! fetching %)) doc (json/parse-string (slurp body) true))
                                                 (catch Exception e
                                                   {:error {:code "import-failed" :message (str (.getSimpleName (class e)) ": " (ex-message e))}
                                                    :help ["Tell your agent what it says; it can run `blackbox online` on the clips instead"]})))

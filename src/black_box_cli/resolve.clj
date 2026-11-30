@@ -134,7 +134,7 @@
   "What resolve_build.py does, as data: the timeline's place and name, and each clip's original, proxy and frames
   (end exclusive, as AppendToTimeline counts). Placed by frame, a clip starts at `record_frame`, where the frames
   before it end, and its recorders at their clip's (`clip_frame`); the subtitles are timed the same way."
-  [segments {:keys [edl title id into db proxies originals rate audio subtitles spoken]}]
+  [segments {:keys [edl title id into db proxies stand-ins originals rate audio subtitles spoken]}]
   (let [frames (clip-frames segments rate)
         records (vec (reductions + 0 (map (fn [[a b]] (- b a)) frames)))]
     (array-map :into into
@@ -144,12 +144,13 @@
                :bin id
                :edl (str edl)
                :fps (fps-setting rate)
-               :proxies (boolean proxies)
+               :proxies (boolean (and proxies (not stand-ins)))
                :subtitles (some-> subtitles str)
                :subtitles_spoken (some-> spoken str) ; the words as said, a second track above, hidden
                :clips (mapv (fn [s [in out] record]
-                              (array-map :source_path (original s originals)
-                                         :proxy (when (video? s) (:play_path s))
+                              ;; `stand-ins`: each clip's proxy in its original's place (--proxies)
+                              (array-map :source_path (or (when stand-ins (:play_path s)) (original s originals))
+                                         :proxy (when (and (video? s) (not stand-ins)) (:play_path s))
                                          :video (boolean (video? s))
                                          :in_frame in
                                          :out_frame out

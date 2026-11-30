@@ -5,6 +5,7 @@
   (:require
    [babashka.fs :as fs]
    [black-box-cli.remote :as remote]
+   [black-box-cli.review :as review]
    [black-box-cli.support :as s]
    [cheshire.core :as json]
    [clojure.string :as str]
@@ -75,7 +76,7 @@
                                 (concat ["--meta" s/fixture-meta "--local" local "--format" "edn"] args))]
                 (assoc (read-string (:out res)) :exit (:exit res))))]
     (run "" "index")
-    [run home (str (fs/parent python))]))
+    [run home (str (fs/parent python)) local python]))
 
 (deftest what-is-asked-for
   (is (= [{:rel "a.MP4" :in 1.0 :out 2.5} {:rel "r.WAV" :in 30.0 :out 31.5}]
@@ -138,3 +139,63 @@
           out (run cut "online" "-" "--dry-run")]
       (is (= 0 (:exit out)))
       (is (not (contains? out :remote))))))
+
+(defn- review-import
+  "Makes a review of C5274 and imports it from the page with `body`: [result calls plan]."
+  [body]
+  (let [{:keys [app dir]} (fake-black-box {})
+        [run home py local python] (runner app)
+        made (run "title: Kiln selects\nC5274.MP4 0:10-0:14\n" "review" "new" "-")
+        doc (json/parse-string (slurp (str (fs/path (str/replace (:folder made) #"^~" home) "review.json"))) true)
+        ctx {:home home :local local :meta s/fixture-meta :fmt :edn :say (fn [_])
+             :env {"BLACKBOX_RESOLVE_PYTHON" python "BLACKBOX_APP" app "PATH" "" "BLACKBOX_REMOTE_POLL_S" "0.02"
+                   "BLACKBOX_BIN" "~/.local/bin/blackbox" "BLACKBOX_REFRESH" "never"}}
+        r (binding [*err* (java.io.StringWriter.)] (review/import! ctx doc body))]
+    [r (calls dir) (json/parse-string (slurp (str (fs/path py "plan.json"))) true)]))
+
+(deftest the-review-pages-import-away-from-the-nas
+  (testing "Import: the proxies, at once, nothing asked of Black Box Source"
+    (let [[r calls plan] (review-import {:clips [{:n 1}]})]
+      (is (nil? (:error r)) (pr-str r))
+      (is (= "proxies" (:media r)))
+      (is (not-any? #(str/includes? % "remote request") calls))
+      (is (= [(str s/fixture-meta "/proxies/" rel ".proxy.mp4")] (map :source_path (:clips plan))))
+      (is (= [nil] (map :proxy (:clips plan))) "a proxy isn't linked to itself")
+      (is (false? (:proxies plan)))))
+  (testing "Import from the originals (fetch): Black Box Source first, then the originals at /VideoSource
+            (it failed in 0.1.48: Import passes no --timeout)"
+    (let [[r calls plan] (review-import {:clips [{:n 1}] :fetch true})]
+      (is (nil? (:error r)) (pr-str r))
+      (is (= "originals" (:media r)))
+      (is (str/includes? (str (:remote r)) "1 of 1 file"))
+      (is (some #(str/includes? % "remote request") calls))
+      (is (= [(str "/VideoSource/" rel)] (map :source_path (:clips plan)))))))
+
+(deftest online-from-the-proxies
+  (let [{:keys [app dir]} (fake-black-box {})
+        [run _ py] (runner app)
+        out (run cut "online" "-" "--proxies")
+        plan (json/parse-string (slurp (str (fs/path py "plan.json"))) true)]
+    (testing "the proxies stand in for the originals, and nothing is fetched"
+      (is (= 0 (:exit out)) (pr-str out))
+      (is (= "the proxies (--proxies): nothing fetched; the originals come later" (:from out)))
+      (is (not (contains? out :remote)))
+      (is (not-any? #(str/includes? % "remote ") (calls dir)) "Black Box isn't even asked where /VideoSource is")
+      (is (= [(str s/fixture-meta "/proxies/" rel ".proxy.mp4")] (distinct (map :source_path (:clips plan)))))
+      (is (some #(str/includes? % "without --proxies") (:help out)))))
+  (testing "a recorder synced to it: its proxy, the whole WAV"
+    (let [meta (str (fs/create-temp-dir {:prefix "bbcli-meta-"}))
+          _ (fs/copy-tree s/fixture-meta meta)
+          wav (fs/path meta "proxies/media/2026/09/16/audio/DJI_01.WAV")
+          _ (fs/create-dirs (fs/parent wav))
+          _ (spit (str wav) "RIFF, invented")
+          local (str (fs/create-temp-dir {:prefix "bbcli-local-"}))
+          python (fake-python)
+          run (fn [stdin & args]
+                (read-string (:out (s/cli* {:stdin stdin :env {"BLACKBOX_RESOLVE_PYTHON" python "PATH" ""}}
+                                           (concat ["--meta" meta "--local" local "--format" "edn"] args)))))
+          _ (run "" "index")
+          out (run "title: Heard\nC5274.MP4 0:20-0:24\n" "online" "-" "--proxies")
+          plan (json/parse-string (slurp (str (fs/path (fs/parent python) "plan.json"))) true)]
+      (is (= "the proxies (--proxies): nothing fetched; the originals come later" (:from out)) (pr-str out))
+      (is (= [(str wav)] (map :source_path (:audio plan)))))))
