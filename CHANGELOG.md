@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- `online` away from the NAS: when Black Box points `/VideoSource` at this Mac's remote folder, it first asks Black
+  Box Source, through Black Box (0.46.1 or later), for the edit's clips and synced recorders with their roll, waits
+  until they're here (partial originals: the original's own file, only the edit's part filled in), then builds
+  the timeline with each original at `/VideoSource/<its path>`, where the same project finds the NAS back at the
+  office. The request is kept in the edit's folder (`online-<time>-remote.json`), so running
+  it again waits for the same one. `--no-fetch` skips it; `--timeout` (minutes, default 60) bounds the wait.
+- Tests never reach the Black Box installed on the Mac running them (`BLACKBOX_APP` defaults to a missing one).
+
 - A still's look is `filmic` unless named (`still new`, Pull still in a review): most footage is shot log and exposed
   over, and `neutral` came back too bright. `--look neutral` still gives the old one. With Black Box's
   filmic/2 and neutral/2, a log frame shot over is brought down to scene grey (at most 2.5 stops, never up), and

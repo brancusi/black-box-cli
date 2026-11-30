@@ -379,6 +379,16 @@ Only when the user wants the cut in Resolve:
   list works too (`blackbox online -`): it's saved as an edit first. `resolve` says where it went; `missing` lists
   originals Resolve couldn't find (the NAS not mounted: `--originals <the folder holding media/>`). If it says
   `resolve-scripting-off`, the user sets Resolve → Preferences → System → General → External scripting → Local.
+  **Away from the NAS** (Black Box points `/VideoSource` at the Mac's remote folder), `online` first asks Black
+  Box Source, through Black Box, for each clip and synced recorder with its roll, and waits until they're on the
+  Mac: each comes as the original's own file at its own path with only the edit's part filled in (Resolve shows
+  the rest offline, or the proxy). That takes minutes (about 4 for 10 s of 4K), so **run it in the background**;
+  `remote` in the output says what came. `--dry-run` says how many files would come. Run again (after a
+  `still-fetching` timeout, say), it waits for the same request rather than asking again. `not_connected`: the
+  Mac needs its token (`BlackBox --cli remote connect --hub <address>`, the token from the hub on stdin; the user
+  does that, not you). `forbidden`: the person's grants on the hub don't cover those clips (the owner grants
+  them). `video-source-not-switched`: the clips are here but Resolve is open, so Black Box hasn't switched
+  `/VideoSource` yet: the user quits Resolve, then run it again. `--no-fetch` builds without fetching.
 - **A project ready to edit:** `blackbox edl build <id>` asks the studio's Mac mini, through the Black Box app on
   this Mac, to build the cut as a new Resolve project on the shared database, named "<title> (<id>)" in the
   "Black Box cuts" folder: the originals laid out, the recorders' audio synced to them, the proxies linked. It

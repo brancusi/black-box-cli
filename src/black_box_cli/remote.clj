@@ -1,0 +1,109 @@
+(ns black-box-cli.remote
+  "An edit's clips from Black Box Source while away from the NAS (Black Box's remote online, its ask 15;
+  docs/CONTRACT.md). When Black Box says /VideoSource is this Mac's remote folder, `online` asks it for the clips: the
+  hub makes each a partial original (the original's size, only the bytes the edit needs) and Black Box fetches it
+  to the original's own path in that folder, so Resolve opens it as the original. The CLI talks only to Black Box
+  (`BlackBox --cli roots`, `remote request`, `remote status`); Black Box talks to the hub."
+  (:require
+   [babashka.fs :as fs]
+   [black-box-cli.app :as app]
+   [black-box-cli.cuts :as cuts]
+   [black-box-cli.tc :as tc]
+   [cheshire.core :as json]
+   [clojure.string :as str]))
+
+(def final-states
+  "A request's states that don't change any more."
+  #{"done" "partial" "failed" "cancelled"})
+
+(defn- trimmed [p] (some-> p str (str/replace #"/+$" "")))
+
+(defn where
+  "Where this Mac's /VideoSource points, by Black Box: {:remote? :folder :video-source :connected :hub}, or nil when
+  Black Box can't say (not installed, not running, or older than remote online). Remote when /VideoSource is the
+  remote folder, or Black Box wants it to be (it switches only while Resolve is closed)."
+  [env]
+  (let [[roots _] (app/ask env ["roots"])
+        [st _] (when roots (app/ask env ["remote" "status"]))]
+    (when (and (map? roots) (map? st))
+      (let [vs (trimmed (get-in roots [:roots (keyword "/VideoSource")]))
+            folder (trimmed (:folder st))]
+        {:remote? (boolean (and folder (or (= vs folder) (= "remote" (get-in roots [:asset_source :wants])))))
+         :switched? (= vs folder)
+         :folder folder
+         :video-source vs
+         :connected (boolean (:connected st))
+         :hub (:hub st)}))))
+
+(defn clips
+  "What to ask the hub for: each clip's and each synced recorder's file from its start to its end (seconds from the
+  file's start, the pre- and post-roll already in), in order, each once."
+  [segments audio]
+  (->> (concat segments audio)
+       (keep (fn [{:keys [rel start end]}]
+               (when (and (not (str/blank? rel)) start end (< start end))
+                 (array-map :rel rel :in (tc/round-to (double start) 3) :out (tc/round-to (double end) 3)))))
+       distinct
+       vec))
+
+(defn- same-clips? [a b]
+  (let [k (fn [cs] (mapv (fn [{:keys [rel in out]}] [rel (double in) (double out)]) cs))]
+    (= (k a) (k b))))
+
+(defn- earlier
+  "The newest request for exactly these clips that `folder` records (online-<stamp>-remote.json), if any."
+  [folder clips]
+  (->> (fs/glob folder "online-*-remote.json")
+       (sort-by str)
+       reverse
+       (keep #(try (json/parse-string (slurp (str %)) true) (catch Exception _ nil)))
+       (filter #(and (:request %) (same-clips? clips (:clips %))))
+       first))
+
+(defn- mb [n] (str (Math/round (/ (double (or n 0)) 1e6)) " MB"))
+
+(defn progress
+  "A request's pieces in a few words: \"2 of 3 files, 120 of 415 MB\" (a piece that's done counts whole, though
+  Black Box fetched only what the file didn't hold yet)."
+  [pieces]
+  (str (count (filter #(= "done" (:state %)) pieces)) " of " (count pieces) " file" (when (not= 1 (count pieces)) "s")
+       ", " (str/replace (mb (reduce + 0 (map #(if (= "done" (:state %)) (:bytes % 0) (:fetched % 0)) pieces))) #" MB$" "")
+       " of " (mb (reduce + 0 (keep :bytes pieces)))))
+
+(defn fetch!
+  "Asks Black Box for `clips` (a request recorded in the edit's `folder`, or the one it already recorded for the same
+  clips, unless that failed) and waits until the request is over or `deadline` (ms since the epoch) passes, asking
+  again every `poll-ms` and telling `say` how it's going. {:request :reused :state :pieces :over} or {:error}."
+  [env folder title clips {:keys [poll-ms deadline say]}]
+  (let [prev (earlier folder clips)
+        [prev-status _] (when prev (app/ask env ["remote" "status" (:request prev)]))
+        reuse? (and prev-status (not (#{"failed" "cancelled"} (:state prev-status))))
+        [made err] (when-not reuse?
+                     (app/ask env ["remote" "request"]
+                              (json/generate-string (array-map :title title :handles 0 :clips clips))))]
+    (if err
+      {:error err}
+      (let [id (if reuse? (:request prev) (:request made))]
+        (when-not reuse?
+          (cuts/write-new! (fs/path folder (str "online-" (cuts/stamp) "-remote.json"))
+                           (json/generate-string (array-map :request id :title title :clips clips) {:pretty true})))
+        (loop [st (if reuse? prev-status made) said nil]
+          (let [line (str "Black Box Source: " (:state st) ", " (progress (:pieces st)))]
+            (when (and say (not= line said)) (say line))
+            (if (or (final-states (:state st)) (>= (+ (System/currentTimeMillis) poll-ms) deadline))
+              {:request id :reused (boolean reuse?) :state (:state st) :pieces (vec (:pieces st))
+               :over (boolean (final-states (:state st)))}
+              (do (Thread/sleep poll-ms)
+                  (let [[next-st e] (app/ask env ["remote" "status" id])]
+                    (if e {:error e :request id} (recur next-st line)))))))))))
+
+(defn help-for
+  "What to do about Black Box's error `code` when asking for an edit's clips."
+  [code]
+  (case code
+    "not_connected" ["Connect this Mac to Black Box Source: `BlackBox --cli remote connect --hub <its address>`, with your token from the hub on stdin"
+                     "Or pass --no-fetch to build the timeline without the originals (Media Offline, or the proxies with proxy mode on)"]
+    "forbidden" ["Ask the owner for a grant on Black Box Source that covers these clips"]
+    "hub_unreachable" ["Check this Mac is online, then run it again"]
+    ("no-black-box" "app_not_running" "black-box-too-old") (app/help-for code "remote online")
+    ["Run it again; if it keeps failing, tell the owner (`BlackBox --cli remote status` shows the hub and this Mac's requests)"]))

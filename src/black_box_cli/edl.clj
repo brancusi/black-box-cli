@@ -12,10 +12,12 @@
    [black-box-cli.frames :as frames]
    [black-box-cli.ids :as ids]
    [black-box-cli.index :as index]
+   [black-box-cli.originals :as originals]
    [black-box-cli.out :as out]
    [black-box-cli.picture :as picture]
    [black-box-cli.preview :as preview]
    [black-box-cli.project :as project]
+   [black-box-cli.remote :as remote]
    [black-box-cli.resolve :as resolve]
    [black-box-cli.shots :as shots]
    [black-box-cli.sync :as sync]
@@ -411,6 +413,48 @@
                        (str "Meanwhile, import " edl " in Resolve by hand (File → Import → Timeline)")]
     [(str "Import " edl " in Resolve by hand meanwhile (File → Import → Timeline)")]))
 
+(defn- fetch-originals!
+  "Away from the NAS: asks Black Box Source, through Black Box, for the `wanted` clips of edit `id` and waits until
+  they're on this Mac (`--timeout` minutes), or stops `online` with what to do. {:request :line}."
+  [{:keys [env opts]} here folder id title wanted]
+  (when-not (:connected here)
+    (out/fail! "not_connected" (str "this Mac is away from the NAS (/VideoSource is " (:folder here)
+                                    ") and isn't connected to Black Box Source, which sends the originals")
+               {:help (remote/help-for "not_connected")}))
+  (let [poll-ms (long (* 1000 (or (some-> (get env "BLACKBOX_REMOTE_POLL_S") parse-double) 10.0)))
+        started (System/currentTimeMillis)
+        r (remote/fetch! env folder title wanted {:poll-ms poll-ms :deadline (+ started (* 60000 (:timeout opts)))
+                                                  :say out/note!})
+        took (quot (- (System/currentTimeMillis) started) 1000)
+        failed (filter #(#{"failed" "cancelled"} (:state %)) (:pieces r))]
+    (when-let [e (:error r)]
+      (out/fail! (:code e) (str "Black Box Source: " (:message e) "; nothing was built in Resolve")
+                 {:help (remote/help-for (:code e))}))
+    (when-not (:over r)
+      (out/fail! "still-fetching" (str "the originals are still coming from Black Box Source (" (remote/progress (:pieces r))
+                                       " after " (:timeout opts) "m); nothing was built in Resolve")
+                 {:help [(str "Run `blackbox online " id "` again (in the background): it waits for the same request, "
+                              (:request r) ", instead of asking again")
+                         (str "Run `BlackBox --cli remote status " (:request r) "` to see how it's going")]}))
+    (when (and (seq failed) (= (count failed) (count (:pieces r))))
+      (out/fail! "fetch-failed" (str "none of the originals came from Black Box Source (request " (:request r)
+                                     ", " (:state r) "); nothing was built in Resolve")
+                 {:help [(str "Run `BlackBox --cli remote status " (:request r) "` to see why")
+                         (str "Run `blackbox online " id "` again to ask again, or with --no-fetch to build it without them")]}))
+    (let [now (remote/where env)]
+      (when-not (:switched? now)
+        (out/fail! "video-source-not-switched"
+                   (str "the originals are on this Mac, but /VideoSource still points at " (:video-source now)
+                        "; Black Box switches it to " (:folder here) " only while Resolve is closed")
+                   {:help ["Quit Resolve and wait until `BlackBox --cli roots` shows /VideoSource at the remote folder (about a minute)"
+                           (str "Then run `blackbox online " id "` again: it won't fetch them again")]})))
+    {:request (:request r)
+     :line (str (count (:pieces r)) " file" (when (next (:pieces r)) "s") " from Black Box Source (request "
+                (:request r) (if (:reused r) ", asked for before" "") "): " (remote/progress (:pieces r))
+                (when-not (:reused r) (str " in " (quot took 60) "m " (mod took 60) "s"))
+                (when (seq failed)
+                  (str "; " (count failed) " didn't come: " (str/join ", " (map #(fs/file-name (str (:rel %))) failed)))))}))
+
 (defn online-cmd
   "`blackbox online <edit|cutlist|->`: an edit taken back to its source files, each clip with its pre- and
   post-roll, as a new timeline in DaVinci Resolve on this Mac (the owner's decision, 2026-11-23). A cut list is
@@ -432,7 +476,11 @@
         edit (when-not cut-list? (cuts/find-cut (index/paths ctx) arg))
         {:keys [title segments warnings]} (or cut (edit-segments ctx edit))
         [segments short] (resolve/with-handles segments handles)
-        originals (some-> (:originals opts) fs/expand-home str)
+        ;; away from the NAS, Black Box Source sends the originals (partial: only what the edit needs) to where
+        ;; /VideoSource then points, so Resolve is given them there, as the same project finds them on the NAS later
+        here (when-not (or (:originals opts) (:no-fetch opts)) (remote/where (:env ctx)))
+        originals (or (some-> (:originals opts) fs/expand-home str)
+                      (when (:remote? here) (originals/root (:env ctx))))
         segments (mapv #(assoc % :original (resolve/original % originals)) segments)
         unplaced (keep-indexed (fn [i s] (when (str/blank? (:original s))
                                            (str "clip " (inc i) " (" (:source_name s) "): its transcript has no "
@@ -465,6 +513,7 @@
                                            true (assoc :recorders (count (heard (inc i))))))
                                segments))
         length (tc/round-to (reduce + 0.0 (map cuts/length segments)) 3)
+        wanted (when (:remote? here) (remote/clips segments audio))
         head [:title title
               :clips (count segments)
               :length (tc/hms length)
@@ -484,12 +533,20 @@
                                              (str "; " (count spoken) " as spoken for a second track above it, hidden"
                                                   " (in the Subtitles bin: drag them onto it)")))
                            :else "none: nothing is said in these clips")
-              :warnings (if (seq warnings) warnings "none")]]
+              :warnings (if (seq warnings) warnings "none")]
+        with-remote (fn [line] (if line (concat (drop-last 2 head) [:remote line] (take-last 2 head)) head))]
     (if (:dry-run opts)
-      [(apply array-map (concat head [:written "nothing, and Resolve wasn't asked (--dry-run)" :cut rows]))
+      [(apply array-map (concat (with-remote (when wanted
+                                               (let [files (count (distinct (map :rel wanted)))]
+                                                 (str "away from the NAS: " files " file" (when (not= 1 files) "s")
+                                                      (when (> (count wanted) files) (str " (" (count wanted) " parts)"))
+                                                      " would come from Black Box Source to " (out/home-path (:folder here) home)
+                                                      (when-not (:connected here) " (but this Mac isn't connected to it)")))))
+                                [:written "nothing, and Resolve wasn't asked (--dry-run)" :cut rows]))
        ["Run the same without --dry-run to build the timeline in Resolve"]]
       (let [folder (or edit (first (make-edit! ctx cut "cut list" (not (:no-render opts)))))
             id (str (fs/file-name folder))
+            got (when wanted (fetch-originals! ctx here folder id title wanted))
             stamp (cuts/stamp)
             [edl-text _] (cuts/cmx3600 segments title)
             edl (fs/path folder (str "online-" stamp ".edl"))
@@ -508,9 +565,11 @@
                                (json/generate-string (or res {:error err}) {:pretty true}))]
         (when err
           (out/fail! (:code err) (str "Resolve didn't make the timeline for " id ": " (:message err))
-                     {:help (online-help (:code err) (out/home-path edl home))}))
+                     {:help (cond->> (online-help (:code err) (out/home-path edl home))
+                              (and got (= "no-originals" (:code err)))
+                              (cons (str "Run `BlackBox --cli remote status " (:request got) "` to see what came from Black Box Source")))}))
         [(apply array-map
-                (concat head
+                (concat (with-remote (:line got))
                         [:resolve (array-map :project (:project res)
                                              :new_project (:created_project res)
                                              :database (:database res)
@@ -549,7 +608,9 @@
            (conj (str "Tell the editor " (:spoken_note res) " (Resolve's scripting fills one subtitle track)"))
            (seq (:missing res))
            (conj (str (count (:missing res)) " original" (when (next (:missing res)) "s")
-                      " weren't found: mount the NAS, or pass --originals <the folder that holds media/>"))
+                      (if got
+                        (str " didn't come from Black Box Source: `BlackBox --cli remote status " (:request got) "` says why")
+                        " weren't found: mount the NAS, or pass --originals <the folder that holds media/>")))
            true (conj (str "Run `blackbox online " id "` again for another timeline (--pre/--post to change the roll)")))]))))
 
 (defn list-cmd

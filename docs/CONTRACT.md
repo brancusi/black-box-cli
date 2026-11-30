@@ -135,7 +135,7 @@ description is found by its rel, or by its sha256 for a copy at another path.
 |---|---|---|
 | The index (cache) | `<local>/search/transcripts.sqlite`; beside it the frames, names (`people.sqlite`), prints (`prints.sqlite`) and their vectors files, the sync map (`sync.sqlite`) the shot logs (`shots.sqlite`) and the photo descriptions (`photos.sqlite`) | rebuilt from `media_meta`; replaced only by rename of a new one |
 | The last build's record | `<local>/search/indexed.json`: `{schema: "black-box-cli.indexed/1", at, took_s, cli, result}` (`result` is what `index` printed); `.index.lock` beside it while a build runs (the builder's process id) | replaced by rename; the lock is removed after, and taken over when its process has gone |
-| Cuts | `<local>/cuts/<UTC stamp>-<slug>/`: `cut.mpv.edl`, `cut.edl`, `cut.srt`, `cut.json`, `cut.html`; `build.json` once `edl build` has sent it | a new folder each time, files created new |
+| Cuts | `<local>/cuts/<UTC stamp>-<slug>/`: `cut.mpv.edl`, `cut.edl`, `cut.srt`, `cut.json`, `cut.html`; `build.json` once `edl build` has sent it; each `online`, `online-<stamp>.edl` and its plan and result, and `online-<stamp>-remote.json` (`{request, title, clips: [{rel, in, out}]}`) when it asked Black Box Source for the clips | a new folder each time, files created new |
 | Frames for `frame` | a temp folder | never in `media_meta` |
 | Stills (`still new`) | `<local>/stills/<UTC stamp>-<look>/`: `request.json`, then the stills Black Box brings back (`<name>.jpg`, `<name>.tif`); copies in the `--out` folder when one is named | a new folder each request, files created new; Black Box writes the stills; copies never over a file |
 | Selects reviews | `~/Black Box/reviews/<UTC stamp>-<slug>/`: `review.json` (with `read_in`, the editor's language, and `subtitles_in`, the subtitles Import lays in Resolve; older reviews have `language` for `read_in`), `review.html`, `thumbs/<n>.jpg`; `state.jsonl`, what the editor did on the page (selected in order, trimmed, added from around a select), a JSON object a line. A photo among the clips has `kind: "photo"`, its frame `id`, `media` (its JPEG proxy), `start` and `end` 0, and what Black Box says of it (`camera`, `size`, `print`, `print_why`, `description`, `taken`, `people`); Import leaves it out. The page's Pull still posts `{what, look?}` to `api/still` (a photo's id or `<rel>@<seconds>`), which runs `still new`; `GET api/still?id=` says where it stands, and `POST api/still/open {id, n}` opens a JPEG that's back in the Mac's viewer | a new folder each time, files created new; `state.jsonl` only appended to, by the review server, the last line the latest; never deleted by the CLI (people delete them in Finder) |
@@ -244,6 +244,24 @@ Resolve)`); it is never replaced by the original.
 
 CMX3600 in the clips' source timecode, for File → Import → Timeline in Resolve, where it matches the clips already
 in the shared project (originals with their proxies linked). The CLI never touches Resolve.
+
+## Remote online (Black Box, ask 15)
+
+Away from the NAS, `online` gets the originals from Black Box Source (the studio's hub, which reads the Dropbox
+mirror read only) through Black Box 0.46.1 or later. The CLI talks only to Black Box:
+
+- `BlackBox --cli roots --format json`: `roots["/VideoSource"]` and `asset_source.wants`; with
+  `BlackBox --cli remote status --format json` (`{hub, connected, folder, requests}`), this Mac is remote when
+  `/VideoSource` is `folder`, or Black Box wants remote (it switches only while Resolve is closed). Without an
+  answer (no Black Box, not running, older), `online` does what it does at the office.
+- `BlackBox --cli remote request --format json` with `{title, handles: 0, clips: [{rel, in, out}]}` on stdin (each
+  clip's and synced recorder's range with its roll, in seconds from the file's start): `{request, state, pieces}`.
+- `BlackBox --cli remote status <request> --format json`: `{request, state, title, pieces: [{id, rel, state, bytes,
+  fetched, start, end, path}]}`; `state` is `waiting`, `fetching`, `done`, `partial`, `failed` or `cancelled`.
+
+Each piece is a partial original: the original's own size at its own path under `folder`, only the edit's bytes
+filled in (Black Box's docs/remote-online.md). Errors pass through with Black Box's codes (`not_connected`,
+`forbidden`, `refused`, `hub_unreachable`, `app_not_running`).
 
 ## CLI updates (Black Box, ask 13)
 

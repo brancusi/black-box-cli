@@ -61,6 +61,14 @@
     (println (json/generate-string m))
     (flush)))
 
+(defn note!
+  "One plain line on stderr for a person watching a long wait (`online` fetching from Black Box Source): stdout
+  keeps the one answer, and an agent needs none of it."
+  [s]
+  (binding [*out* *err*]
+    (println s)
+    (flush)))
+
 (defn fail!
   "Stops the command: an error of `code` (a string such as \"no-meta\"), exit 1, or exit 2 when `code` is
   \"usage\". `opts` takes :help (next steps) and :problems (every problem found, for cut lists)."

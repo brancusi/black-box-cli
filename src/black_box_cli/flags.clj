@@ -157,6 +157,8 @@
                  :doc "auto (default): the open project (an untitled one too), or a new one when Resolve wasn't running; current; new-project"}
                 {:flag "--db" :value "name" :doc "the Resolve database to use (`local` for this Mac's); default the current one"}
                 {:flag "--originals" :value "folder" :doc "where the NAS's media/ folder is mounted, if not where the index says"}
+                {:flag "--no-fetch" :doc "away from the NAS: don't ask Black Box Source for the clips (Resolve shows them offline, or the proxies)"}
+                {:flag "--timeout" :value "minutes" :parse :int :default 60 :doc "away from the NAS: how long to wait for the clips (default 60)"}
                 {:flag "--no-proxies" :doc "don't link the proxies to the originals"}
                 {:flag "--no-audio" :doc "don't lay in the recorders synced with each clip (A2 up)"}
                 {:flag "--subtitles-in" :value "en|spoken" :default "en"
@@ -177,7 +179,13 @@
                 "EDL doesn't link every clip to its original, the clips are placed by frame instead. Nothing in Resolve\n"
                 "is changed or deleted; a name already taken gets a number. A cut list is saved as an edit first, as\n"
                 "`edl new` saves it. Resolve must allow scripts: Preferences → System → General → External scripting\n"
-                "using → Local.\n")}
+                "using → Local.\n\n"
+                "Away from the NAS (Black Box points /VideoSource at this Mac's remote folder), it first asks Black Box\n"
+                "Source, through Black Box, for each clip and synced recorder with its roll: each comes as a partial\n"
+                "original, the original's own file at its own path with only the edit's part filled in, so the\n"
+                "timeline is the same one the NAS gives. It waits until they're here (minutes: run it in the\n"
+                "background), then builds the timeline; run again, it waits for the same request instead of asking\n"
+                "again. Back at the office the same project plays from the NAS, nothing to relink.\n")}
    {:path ["frame"] :phase 4
     :summary "a frame as a JPEG, pulled from the proxy into this Mac's cache; prints its path"
     :args [{:arg "what" :doc "a frame id, a shot id (its best moment), a line id (its start), or a file (name, part of its path, or clip id)"}]

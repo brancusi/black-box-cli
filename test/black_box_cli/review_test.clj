@@ -37,7 +37,7 @@
   (let [local (str (fs/create-temp-dir {:prefix "bbcli-local-"}))
         home (str (fs/create-temp-dir {:prefix "bbcli-home-"}))
         {:keys [python] :as py} (fake-python)
-        env {"BLACKBOX_RESOLVE_PYTHON" python "PATH" ""}
+        env {"BLACKBOX_RESOLVE_PYTHON" python "PATH" "" "BLACKBOX_APP" "/nowhere/BlackBox"}
         run (fn [stdin & args]
               (let [res (s/cli* {:home home :stdin stdin :env env}
                                 (concat ["--meta" s/fixture-meta "--local" local "--format" "edn"] args))]
