@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.49 (2026-11-30)
 
 - `online --proxies`: the timeline from the proxies, at once (seconds), nothing fetched: each original's proxy
   stands in for it (a recorder's, its whole WAV). For a rough cut away from the NAS; the originals come later.
