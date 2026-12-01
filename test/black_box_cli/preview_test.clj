@@ -58,7 +58,7 @@
       (spit mpv "#!/bin/sh\n")
       (fs/set-posix-file-permissions mpv "rwxr-xr-x")
       (run {} "index")
-      (let [{:keys [playing id length help]} (run {} "edl" "new" "-" "--play")
+      (let [{:keys [playing id length help]} (run {} "edl" "new" "-" "--play" "--audio-only")
             [[open file]] @started]
         (is (= "yes, in the default video app (1 recorder clip with a camera's picture)" playing)
             "the recorder's line takes the camera's picture through the fixture's sync map")
@@ -97,7 +97,7 @@
       (testing "past the camera's end (recorder 25 s is camera 38.2 s; it ends at 32.5): the waveform, and the
                 subtitles say so"
         (is (= "yes, in the default video app (1 audio only)"
-               (:playing (run "title: Late\n09/16/audio/DJI_01.WAV 25-28\n" "edl" "new" "-" "--play"))))
+               (:playing (run "title: Late\n09/16/audio/DJI_01.WAV 25-28\n" "edl" "new" "-" "--play" "--audio-only"))))
         (let [file (second (last @started))
               subs (:out (process/sh (str ffmpeg) "-v" "error" "-i" file "-map" "0:s" "-f" "srt" "-"))]
           (is (str/includes? subs "[audio only · DJI_01.WAV]"))))
@@ -105,7 +105,7 @@
         (fs/delete-tree (fs/path meta "sync"))
         (run nil "index" "--rebuild")
         (is (= "yes, in the default video app (1 audio only)"
-               (:playing (run "title: Later\n09/16/audio/DJI_01.WAV 5-7\n" "edl" "new" "-" "--play"))))))))
+               (:playing (run "title: Later\n09/16/audio/DJI_01.WAV 5-7\n" "edl" "new" "-" "--play" "--audio-only"))))))))
 
 (deftest which-camera-carries-the-picture
   (let [p (fn [rel face confidence o0 o1] {:camera_rel rel :face face :confidence confidence :o0 o0 :o1 o1})]

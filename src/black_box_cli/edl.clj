@@ -182,10 +182,33 @@
         (cond-> (range-segment ctx row a b (if (str/blank? note) (str id ", the moment " (tc/hms t)) note))
           (nil? (:clock_kind row)) (update 1 #(str/join "; " (remove nil? [% no-timecode]))))))))
 
+(defn- sound-only?
+  "Whether segment `s` is a file with sound and no picture (a recorder's)."
+  [s]
+  (and (:rel s) (not= "photo" (:kind s)) (not (resolve/video? s))))
+
+(defn- with-camera
+  "A recorder's segment `s` as the clip of a camera heard with it for all of it (owner, 2026-12-01: selects and cuts
+  are pictures unless sound alone is asked for): that camera's file at the matching times, by the rough cut's rule
+  (the speaker's face on screen first, then the surest pair), keeping what was said, with the times of its words
+  moved to the camera's. The recorder stays its sound: `online` lays it in synced under the camera, as it does any
+  camera's recorders. nil when no camera with a proxy and a transcript was heard with all of it."
+  [{:keys [meta path version] :as ctx} s]
+  (when-let [p (preview/picture-for {:index-path (:index (index/paths ctx)) :meta meta :has-video #(resolve/video? {:rel %})}
+                                    {:rel (:rel s) :sha256 (:source_sha256 s) :start (:start s)
+                                     :length (- (:end s) (:start s)) :from (:from s)})]
+    (when-let [t (db/one path "SELECT * FROM transcripts WHERE version = :v AND rel = :rel;" {:v version :rel (:camera_rel p)})]
+      (let [at #(tc/round-to (sync/camera-time p %) 3)
+            end (min (or (:duration t) Double/MAX_VALUE) (at (:end s)))]
+        (segment meta t {:start (tc/round-to (:start p) 3) :end end :text (:text s) :why (:why s)
+                         :words (mapv (fn [w] (-> (vec w) (update 1 #(some-> % at)) (update 2 #(some-> % at)))) (:words s))
+                         :from (:from s) :to (:to s)})))))
+
 (defn segments
   "The cut list's clips as segments, in order: {:segments :warnings :problems}. Any problem means nothing is
   written; each names its clip and line. A photo is kept only when `:photos?` is in `ctx` (a selects review);
-  otherwise it's left out with a warning."
+  otherwise it's left out with a warning. A recorder's clip becomes the clip of a camera heard with it (with-camera),
+  unless --audio-only; one no camera was heard with all of it stays sound only, with a warning."
   [ctx items]
   (reduce (fn [acc [k it]]
             (let [where (if (pos? (:n it)) (str "clip " k " (line " (:n it) ")") (str "clip " k))]
@@ -198,6 +221,12 @@
                       [s warning] (if (and s (= "photo" (:kind s)) (not (:photos? ctx)))
                                     [nil (str (:id s) " is a photo (" (:source_name s) "): left out; photos go in a"
                                               " selects review (`review new`), and `still new` gets one full size")]
+                                    [s warning])
+                      [s warning] (if (and s (sound-only? s) (not (get-in ctx [:opts :audio-only])))
+                                    (if-let [cam (with-camera ctx s)]
+                                      [cam (when-not (:play_path cam) (str "no proxy, " cuts/no-proxy))]
+                                      [s (str/join "; " (remove nil? [warning (str (:source_name s) " is sound only (a recorder) and no camera"
+                                                                                   " with a proxy was heard with all of it: it stays sound only")]))])
                                     [s warning])]
                   (cond-> acc
                     s (update :segments conj (merge s (select-keys it [:pre :post :group])))

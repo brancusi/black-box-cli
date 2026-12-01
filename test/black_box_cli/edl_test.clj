@@ -135,3 +135,24 @@
     (testing "edl show finds either, by part of its id"
       (is (= "Before" (:title (edn-out (run nil "edl" "show" "before")))))
       (is (= "ambiguous" (-> (run nil "edl" "show" "Z-") edn-out :error :code))))))
+
+(deftest a-recorders-clip-takes-the-camera
+  (let [local (str (fs/create-temp-dir {:prefix "bbcli-local-"}))
+        run (fn [stdin & args]
+              (let [res (s/cli* {:stdin stdin} (concat ["--meta" s/fixture-meta "--local" local "--format" "edn"] args))]
+                (read-string (:out res))))
+        _ (run nil "index")
+        cut "title: Lav\n09/16/audio/DJI_01.WAV 5-9.5\n2npshqu5.2\n"
+        files (fn [out] (mapv (juxt :file :in :out) (:cut out)))]
+    (testing "by default each recorder clip is the camera heard with it, at the same moment, with the same words"
+      (let [out (run cut "edl" "new" "-" "--dry-run")]
+        (is (= [["C5274.MP4" "0:18.2" "0:22.7"] ["C5274.MP4" "0:21.9" "0:24.2"]] (files out)))
+        (is (= "We use this marble every day." (:text (second (:cut out)))))
+        (is (= "none" (:warnings out)) "the camera has a proxy")))
+    (testing "--audio-only keeps them sound only"
+      (is (= [["DJI_01.WAV" "0:05.0" "0:09.5"] ["DJI_01.WAV" "0:08.8" "0:11.0"]]
+             (files (run cut "edl" "new" "-" "--dry-run" "--audio-only")))))
+    (testing "a moment no camera was heard with stays sound only, and says so"
+      (let [out (run "title: Late\n09/16/audio/DJI_01.WAV 25-28\n" "edl" "new" "-" "--dry-run")]
+        (is (= [["DJI_01.WAV" "0:25.0" "0:28.0"]] (files out)))
+        (is (some #(str/includes? % "no camera with a proxy was heard with all of it") (:warnings out)))))))

@@ -96,6 +96,12 @@ has synced them, `search` shows such a moment once, with the same line on the ot
 (`--every-device` lists each; `--fields id,text,also,check` always works). A `check` means the devices' transcripts name different speakers: look before
 putting the words in someone's mouth.
 
+**Selects and cuts are pictures.** Cut from whichever device's line reads best (a lav's transcript often does): in
+a cut list, selects or `online`, a recorder's clip becomes the clip of the camera heard with it at that moment
+(the speaker's face on screen first), with the same words, and Import or `online` lays the recorder in synced
+under it. Pass `--audio-only` (`edl new`, `review new`, `online`) only when the user asks for sound alone (a
+podcast, a voice-over). A warning says when no camera was rolling: that clip stays sound only, so say so.
+
 ## Find by camera, frame rate and resolution
 
 Black Box reads every original's own metadata on the mini (never its folder name): the camera or recorder that

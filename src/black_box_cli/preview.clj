@@ -98,8 +98,9 @@
   [candidates]
   (first (sort-by (juxt #(if (:face %) 0 1) #(- (:confidence %)) #(- (:o0 %) (:o1 %)) :camera_rel) candidates)))
 
-(defn- picture-for
-  "A camera's picture for the clip `c` of a file without one: {:path :start :camera ...}, or nil."
+(defn picture-for
+  "A camera's picture for the clip `c` of a file without one: {:path :start :camera ...} (the pair, with the camera's
+  proxy and time), or nil. Also what a cut list's recorder clip becomes (edl/segments)."
   [{:keys [index-path meta has-video]} {:keys [rel sha256 start length from]}]
   (when (and rel sha256)
     (let [end (+ start length)

@@ -128,6 +128,7 @@
                 {:flag "--dry-run" :doc "check and show the cut; write nothing"}
                 {:flag "--play" :doc "render it (edit.mp4 in its folder) and open it"}
                 {:flag "--no-render" :doc "don't render edit.mp4 now (--play or `edl show --play` render it later)"}
+                {:flag "--audio-only" :doc "keep a recorder's clips as sound alone (by default each becomes the clip of a camera heard with it, the recorder synced under it)"}
                 version-flag]
                (into (output-flags false)))
     :examples ["blackbox edl new cut.txt --dry-run" "blackbox edl new - --play < cut.txt"]
@@ -169,6 +170,7 @@
                 {:flag "--no-spoken-subtitles" :doc "no second subtitle track with the words as they were said (it's laid above, hidden, when the first is in another language)"}
                 {:flag "--title" :value "text" :doc "for a cut list: the edit's title (or `title:` in the cut list)"}
                 {:flag "--no-render" :doc "for a cut list: don't render the new edit's edit.mp4"}
+                {:flag "--audio-only" :doc "for a cut list: keep a recorder's clips as sound alone (by default each becomes the clip of a camera heard with it, the recorder synced under it)"}
                 {:flag "--dry-run" :doc "check and show the clips with their pre- and post-roll; write nothing, don't open Resolve"}
                 version-flag]
                (into (output-flags false)))
@@ -334,6 +336,7 @@
                  :doc "the subtitles Import puts in Resolve: en (default; a line said in another language as its English) or spoken (as said)"}
                 {:flag "--language" :value "code" :doc "the old name of --read-in"}
                 {:flag "--dry-run" :doc "check the selects and show them; write nothing"}
+                {:flag "--audio-only" :doc "keep a recorder's clips as sound alone (by default each becomes the clip of a camera heard with it, the recorder synced under it)"}
                 version-flag]
                (into (output-flags false)))
     :examples ["blackbox review new selects.txt --dry-run" "blackbox review new - --open < selects.txt"]

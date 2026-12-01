@@ -71,7 +71,7 @@
     (let [meta (meta-with-proxy)
           {:keys [local]} (runner meta)
           res (s/cli* {:stdin "title: Pictures\nr54qb74c.1..r54qb74c.2\n09/16/audio/DJI_01.WAV 5-9.5\n"}
-                      ["--meta" meta "--local" local "edl" "new" "-"])
+                      ["--meta" meta "--local" local "edl" "new" "-" "--audio-only"])
           page (slurp (str (first (fs/glob (fs/path local "cuts") "*/cut.html"))))]
       (is (= 0 (:exit res)))
       (is (= 3 (count (re-seq #"<img src=\"file:///" page))) "in, middle and out of the clip with a proxy")
