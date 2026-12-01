@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.51 (2026-12-01)
 
 - `online` and `online --timeline` tell Black Box (0.47 and later) how they're going: the menu bar icon, the panel and
   a toast show the steps (asking Black Box Source, preparing, downloading, linking or importing into Resolve) and
