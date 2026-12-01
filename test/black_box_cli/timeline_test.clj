@@ -84,6 +84,7 @@
     (is (= {:as :proxy :rel "media/a/C1.MP4"} (timeline/source-of roots "/m/proxies/media/a/C1.MP4.proxy.mp4")))
     (is (= {:as :proxy :rel "media/a/R.WAV"} (timeline/source-of roots "/m/proxies/media/a/R.WAV")) "a recorder's whole WAV")
     (is (= {:as :original :rel "media/a/C1.MP4"} (timeline/source-of roots "/VideoSource/media/a/C1.MP4")))
+    (is (= {:as :original :rel "media/a/R.WAV"} (timeline/source-of roots "/AssetSource/media/a/R.WAV")))
     (is (nil? (timeline/source-of roots "/Users/x/music.wav")))))
 
 (deftest away-from-the-nas
@@ -92,16 +93,17 @@
         out (run app (:python r) "online" "--timeline")
         asked (json/parse-string (slurp (str (fs/path dir "request.json"))) true)
         link (json/parse-string (slurp (str (fs/path (:dir r) "link.json"))) true)]
-    (testing "the parts every timeline uses of the proxy clips, with their roll, merged where they meet"
+    (testing "the parts every timeline uses of the camera clips, with their roll, merged where they meet; never a
+              recorder's (its copy in media_meta is the whole WAV)"
       (is (= 0 (:exit out)) (pr-str out))
-      (is (= [{:rel wav :in 0.0 :out 4.002}
-              {:rel rel :in 8.01 :out 32.03}
+      (is (= [{:rel rel :in 8.01 :out 32.03}
               {:rel rel :in 98.1 :out 107.105}]
              (:clips asked))))
-    (testing "then each proxy clip is linked to its original at /VideoSource, in that project and timeline"
+    (testing "then each camera clip is linked to its original at /VideoSource, a recorder to /AssetSource (whole on
+              every Mac), in that project and timeline"
       (is (= {:mode "link" :project "p1" :timeline "t1-abcdef-123"}
              (select-keys link [:mode :project :timeline])))
-      (is (= #{{:clip "c1" :path (str "/VideoSource/" rel)} {:clip "c2" :path (str "/VideoSource/" wav)}}
+      (is (= #{{:clip "c1" :path (str "/VideoSource/" rel)} {:clip "c2" :path (str "/AssetSource/" wav)}}
              (set (:links link)))))
     (testing "what it says"
       (is (= "2 proxies to online, 1 already originals, 1 not from the archive" (:clips out)))

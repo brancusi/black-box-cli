@@ -149,7 +149,7 @@
                :subtitles_spoken (some-> spoken str) ; the words as said, a second track above, hidden
                :clips (mapv (fn [s [in out] record]
                               ;; `stand-ins`: each clip's proxy in its original's place (--proxies)
-                              (array-map :source_path (or (when stand-ins (:play_path s)) (original s originals))
+                              (array-map :source_path (or (when stand-ins (:play_path s)) (:original s) (original s originals))
                                          :proxy (when (and (video? s) (not stand-ins)) (:play_path s))
                                          :video (boolean (video? s))
                                          :in_frame in

@@ -199,3 +199,17 @@
           plan (json/parse-string (slurp (str (fs/path (fs/parent python) "plan.json"))) true)]
       (is (= "the proxies (--proxies): nothing fetched; the originals come later" (:from out)) (pr-str out))
       (is (= [(str wav)] (map :source_path (:audio plan)))))))
+
+(deftest recorders-come-whole-from-asset-source
+  (testing "away from the NAS a recorder is never fetched: Resolve is given it at /AssetSource (media_meta's exact copy
+            of the whole WAV), synced under a camera or on its own"
+    (let [{:keys [app dir]} (fake-black-box {})
+          [run _ py] (runner app)
+          out (run "title: Lav\nC5274.MP4 0:18-0:22\n09/16/audio/DJI_01.WAV 25-28\n" "online" "-")
+          asked (json/parse-string (slurp (str (fs/path dir "request.json"))) true)
+          plan (json/parse-string (slurp (str (fs/path py "plan.json"))) true)
+          wav "/AssetSource/media/2026/09/16/audio/DJI_01.WAV"]
+      (is (= 0 (:exit out)) (pr-str out))
+      (is (= [rel] (distinct (map :rel (:clips asked)))) "only the camera is asked for")
+      (is (= [(str "/VideoSource/" rel) wav] (mapv :source_path (:clips plan))))
+      (is (= [wav] (distinct (map :source_path (:audio plan))))))))

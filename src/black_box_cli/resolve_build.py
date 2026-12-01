@@ -130,10 +130,16 @@ def file_path(item):
 
 def media_key(path):
     """The path from its last /media/ on, lower case: the same original on the NAS whichever way it was mounted
-    (never the file name alone: camera names repeat across cards)."""
+    (never the file name alone: camera names repeat across cards). A copy in media_meta's proxies folder
+    (.../proxies/media/...: a recorder's whole WAV, laid in in its original's place by `online --proxies`, mostly as
+    /AssetSource/media/..., which points there away from the NAS) is never its original: away from the NAS the original at /VideoSource may be a partial original holding only the parts
+    fetched so far, silent elsewhere (a stand-in once took such a clip and played nothing)."""
     p = (path or "").replace("\\", "/")
     i = p.lower().rfind("/media/")
-    return p[i:].lower() if i >= 0 else None
+    if i < 0:
+        return None
+    before = p[:i].lower()
+    return ("copy:" if before.endswith("/proxies") or before == "/assetsource" else "") + p[i:].lower()
 
 
 def by_media_key(paths):
@@ -275,8 +281,10 @@ def place_audio(media_pool, timeline, audio, have, at="record_frame"):
     placed = 0
     for a in audio:
         items = timeline.GetItemListInTrack("audio", first[a["track"]]) or []
+        # the clip given, by its own path: one reused from the project may be the same file reached another way
+        given = file_path(have[a["source_path"]])
         if any(it.GetStart() - start == a.get(at, a["record_frame"]) and it.GetMediaPoolItem()
-               and file_path(it.GetMediaPoolItem()) == a["source_path"] for it in items):
+               and file_path(it.GetMediaPoolItem()) == given for it in items):
             placed += 1
     return placed
 

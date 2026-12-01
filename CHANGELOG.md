@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Recorders play whole in Resolve: away from the NAS, `online`, `online --proxies` (the review page's Import) and
+  `online --timeline` give Resolve each recorder at /AssetSource (media_meta's exact copy of its whole WAV), never
+  fetched in parts. An import no longer reuses an earlier online's partial original of the same WAV, which was
+  silent outside the parts fetched for that online (the lav track came in empty). `online --timeline` moves a
+  recorder left at /VideoSource there. A recorder reused from the project counts as placed.
+
 ## 0.1.52 (2026-12-01)
 
 - Selects and cuts are pictures: in a cut list (`edl new`, `review new`, `online`), a recorder's clip becomes the

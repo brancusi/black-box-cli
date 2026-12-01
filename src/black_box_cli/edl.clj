@@ -513,7 +513,9 @@
         here (when-not (or (:originals opts) (:no-fetch opts) (:proxies opts)) (remote/where (:env ctx)))
         originals (or (some-> (:originals opts) fs/expand-home str)
                       (when (:remote? here) (originals/root (:env ctx))))
-        segments (mapv #(assoc % :original (resolve/original % originals)) segments)
+        ;; a recorder away from the NAS: /AssetSource, its whole WAV (media_meta's exact copy), never fetched
+        asset (fn [s] (when (and (:remote? here) (not (resolve/video? s))) (remote/asset-path here (:rel s))))
+        segments (mapv #(assoc % :original (or (asset %) (resolve/original % originals))) segments)
         unplaced (keep-indexed (fn [i s] (when (str/blank? (:original s))
                                            (str "clip " (inc i) " (" (:source_name s) "): its transcript has no "
                                                 "source path, so Resolve can't find the original")))
@@ -531,11 +533,17 @@
                          ;; the mini republishes the sync map as it gets better: sync with the newest here
                          (sync/build! {:meta (:meta ctx) :index-path idx})
                          (resolve/synced-audio idx segments originals)))
-        ;; a recorder's proxy is its whole WAV: the sound itself
-        audio (if (:proxies opts)
-                (mapv (fn [a] (if-let [p (some->> (:rel a) (archive/proxy-of (:meta ctx)))] (assoc a :source_path (str p)) a))
+        ;; a recorder's proxy is its whole WAV: the sound itself. Laid in from /AssetSource (that copy away from the NAS,
+        ;; the original at the office, on any Mac), or from media_meta when Black Box can't say where /AssetSource is.
+        assets (when (and (:proxies opts) (seq audio)) (remote/where (:env ctx)))
+        audio (cond
+                (:proxies opts)
+                (mapv (fn [a] (if-let [p (some->> (:rel a) (archive/proxy-of (:meta ctx)))]
+                                (assoc a :source_path (or (remote/asset-path assets (:rel a)) (str p)))
+                                a))
                       audio)
-                audio)
+                (:remote? here) (mapv #(if-let [p (asset %)] (assoc % :source_path p) %) audio)
+                :else audio)
         no-proxy (when (:proxies opts)
                    (keep-indexed (fn [i s] (when-not (:play_path s)
                                              (str "clip " (inc i) " (" (:source_name s) ") has no proxy on this Mac: it's left out")))
@@ -554,7 +562,7 @@
                                            true (assoc :recorders (count (heard (inc i))))))
                                segments))
         length (tc/round-to (reduce + 0.0 (map cuts/length segments)) 3)
-        wanted (when (:remote? here) (remote/clips segments audio))
+        wanted (when (:remote? here) (not-empty (remote/clips (filter resolve/video? segments) [])))
         head [:title title
               :clips (count segments)
               :length (tc/hms length)

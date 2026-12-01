@@ -124,6 +124,8 @@ root = Folder("Master", subs=[
     Folder("Editor media", [A, "/Volumes/Video-1/media/2026/09/17/fx3/C0002.MP4"] + [f"/x/other{i}.mov" for i in range(500)],
            subs=[Folder("Sound", [W])]),
 ])
+STAND_IN = "/Users/x/Dropbox/media_meta/proxies/media/2026/09/16/audio/REC01.WAV"
+REMOTE = "/VideoSource/media/2026/09/16/audio/REC01.WAV"
 editors = Timeline("the editor's own", {})
 project = Project(editors)
 pool = MediaPool(root, project)
@@ -140,4 +142,9 @@ print(json.dumps({"in_our_bin": {p.split("/media/")[1]: i.bin for p, i in have.i
                   "xml_written": os.path.isfile(xml),
                   "xml_has_format": "<format>" in pool.xml and "<timecode><string>10:00:00:00</string>" in pool.xml,
                   "xml_quoted": "REC02%20b%27s.WAV" in pool.xml,
+                  "stand_ins": [rb.original_of(fp, ps, rb.by_media_key(ps)) for fp, ps in [
+                      (STAND_IN, [REMOTE]),            # the partial original isn't the stand-in asked for
+                      (REMOTE, [STAND_IN]),            # nor the stand-in the original asked for
+                      (STAND_IN, [STAND_IN]),          # the stand-in itself is
+                      ("/Volumes/Video-1/media/2026/09/16/audio/REC01.WAV", [R])]],   # the NAS mounted another way is
                   "names": [rb.unique(n, {"Kiln"}) for n in ["Credits: A, B (selects)", 'a/b\\c?d*e"f<g>h|i', "Kiln"]]}))

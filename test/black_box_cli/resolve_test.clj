@@ -176,6 +176,8 @@
               "xml_written" true
               "xml_has_format" true
               "xml_quoted" true
+              "stand_ins" [nil nil "/Users/x/Dropbox/media_meta/proxies/media/2026/09/16/audio/REC01.WAV"
+                           "/Volumes/Video/media/2026/09/16/audio/REC01.WAV"]
               "names" ["Credits - A, B (selects)" "a b c d e f g h i" "Kiln 2"]}
              (json/parse-string out))
           (str "C0001 is taken by its path over another card's of the same name; C0003 Resolve matched by its name to "

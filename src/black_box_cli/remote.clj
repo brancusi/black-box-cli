@@ -32,8 +32,16 @@
          :switched? (= vs folder)
          :folder folder
          :video-source vs
+         ;; /AssetSource: media_meta's proxies away from the NAS (a recorder's whole WAV there), the NAS at the office
+         :asset-source (trimmed (get-in roots [:roots (keyword "/AssetSource")]))
          :connected (boolean (:connected st))
          :hub (:hub st)}))))
+
+(defn asset-path
+  "A recorder's file `rel` at /AssetSource, which plays its whole sound on any Mac (media_meta's exact copy away
+  from the NAS, the original at the office), when Black Box (`here`, from `where`) has /AssetSource set up; else nil."
+  [here rel]
+  (when (and (:asset-source here) rel) (str "/AssetSource/" rel)))
 
 (defn clips
   "What to ask the hub for: each clip's and each synced recorder's file from its start to its end (seconds from the

@@ -5,7 +5,9 @@
   the originals (through Black Box, as `online` asks for an edit's); then each proxy clip is linked to its original
   at /VideoSource/<path> (Resolve's LinkFullResolutionMedia): in every timeline it's used in, the clip becomes the
   original, its proxy kept as its proxy. At the office /VideoSource is the NAS: only the link. A clip that's
-  already an original is left as it is; one from elsewhere (the editor's own media) too.
+  already an original is left as it is; one from elsewhere (the editor's own media) too. A recorder is never fetched:
+  it's linked to /AssetSource/<path> (media_meta's exact copy of the whole WAV away from the NAS, the NAS at the
+  office), one left at a partial /VideoSource by an older online too.
 
   Run again after the editor adds clips from proxies: only those are fetched (Black Box keeps what each partial
   original already holds) and linked."
@@ -22,6 +24,7 @@
    [clojure.string :as str]))
 
 (def ^:private video-source "/VideoSource/")
+(def ^:private asset-source "/AssetSource/")
 
 (defn- ask-resolve!
   "resolve_timeline.py on `plan`: its answer, or the command stops with Resolve's error."
@@ -43,7 +46,7 @@
 (defn source-of
   "What a clip's file is to the archive: {:as :proxy :rel} for a proxy in media_meta (<rel>.proxy.mp4, or a
   recorder's whole WAV at <rel>), {:as :original :rel} for an original at /VideoSource/<rel>, or nil (the editor's
-  own media, or an original at another path)."
+  own media, or an original at another path). /AssetSource/<rel> is an original too (a recorder's, linked there)."
   [proxy-roots path]
   (let [path (str path)]
     (or (some (fn [root]
@@ -51,7 +54,9 @@
                   {:as :proxy :rel (str/replace (subs path (count root)) #"\.proxy\.mp4$" "")}))
               proxy-roots)
         (when (str/starts-with? path video-source)
-          {:as :original :rel (subs path (count video-source))}))))
+          {:as :original :rel (subs path (count video-source))})
+        (when (str/starts-with? path asset-source)
+          {:as :original :rel (subs path (count asset-source))}))))
 
 (defn- fps-of [s] (some-> (re-find #"[0-9]+(?:\.[0-9]+)?" (str s)) parse-double))
 
@@ -106,21 +111,29 @@
         proxy-roots (distinct (for [m [meta (str (fs/canonicalize meta))]] (str (fs/path m "proxies") "/")))
         {:keys [project project_id timeline timeline_id clips uses]} (ask-resolve! env {:mode "read"})
         sources (into {} (keep (fn [c] (when-let [s (source-of proxy-roots (:path c))]
-                                         [(:clip c) (assoc s :name (:name c) :fps (fps-of (:fps c)))]))
+                                         [(:clip c) (assoc s :name (:name c) :fps (fps-of (:fps c)) :path (:path c))]))
                                clips))
-        proxies (into {} (filter #(= :proxy (:as (val %)))) sources)
-        here-uses (filter :here uses)
-        elsewhere (distinct (keep #(when (and (not (:here %)) (proxies (:clip %))) (:timeline %)) uses))
-        want (wanted proxies uses (cutlist/parse-time (:pre opts)) (cutlist/parse-time (:post opts)))
         here (remote/where env)
+        ;; Recorders (sound only) are linked to /AssetSource/<rel>, never fetched: their copy in media_meta is the
+        ;; original's every byte, and /AssetSource plays it whole on any Mac (the NAS at the office). A recorder left
+        ;; at /VideoSource by an older online (a partial original: silent where nothing was fetched) moves there too.
+        recorders (if (:asset-source here)
+                    (into {} (filter (fn [[_ s]] (and (not (resolve/video? s))
+                                                      (not= (:path s) (remote/asset-path here (:rel s))))))
+                          sources)
+                    {})
+        proxies (into {} (filter #(and (= :proxy (:as (val %))) (not (recorders (key %))))) sources)
+        here-uses (filter :here uses)
+        elsewhere (distinct (keep #(when (and (not (:here %)) (or (proxies (:clip %)) (recorders (:clip %)))) (:timeline %)) uses))
+        want (wanted proxies uses (cutlist/parse-time (:pre opts)) (cutlist/parse-time (:post opts)))
         files (count (distinct (map :rel want)))
         head [:project project
               :timeline timeline
-              :clips (str (count proxies) " proxies to online, "
-                          (count (filter #(= :original (:as (val %))) sources)) " already originals, "
+              :clips (str (+ (count proxies) (count recorders)) " proxies to online, "
+                          (count (filter #(and (= :original (:as (val %))) (not (recorders (key %)))) sources)) " already originals, "
                           (- (count (distinct (map :clip here-uses))) (count sources)) " not from the archive")
               :also_in (if (seq elsewhere) (vec elsewhere) "no other timeline")]]
-    (when (empty? proxies)
+    (when (and (empty? proxies) (empty? recorders))
       (out/fail! "nothing-to-online" (str "the timeline \"" timeline "\" has no clips from proxies in media_meta")
                  {:help ["Import clips as proxies first: the review page's Import away from the NAS, or `blackbox online <edit> --proxies`"]}))
     (if (:dry-run opts)
@@ -141,13 +154,15 @@
                 (out/fail! "video-source-not-switched"
                            "the originals are on this Mac, but /VideoSource doesn't point at them yet (Black Box switches it only while Resolve is closed); nothing was linked"
                            {:help ["Quit Resolve, wait a moment, open the project and the timeline again, then run this again: nothing is fetched twice"]}))
-            links (vec (for [[id {:keys [rel]}] proxies :when (not (failed rel))]
-                         (array-map :clip id :path (str video-source rel))))
+            links (vec (concat (for [[id {:keys [rel]}] proxies :when (not (failed rel))]
+                                 (array-map :clip id :path (str video-source rel)))
+                               (for [[id {:keys [rel]}] recorders]
+                                 (array-map :clip id :path (remote/asset-path here rel)))))
             _ (remote/notice! env (when n (assoc n :step "linking" :request (:request got)
                                                  :detail (str "Linking " (count links) " clip" (when (not= 1 (count links)) "s") " in Resolve"))))
             res (ask-resolve! env {:mode "link" :project project_id :project_name project :timeline timeline_id :timeline_name timeline
                                    :links links})
-            names (fn [ids] (mapv #(:name (proxies %)) ids))
+            names (fn [ids] (mapv #(:name (or (proxies %) (recorders %))) ids))
             not-linked (concat (:failed res) (:not_found res))
             linked (+ (count (:linked res)) (count (:already res)))
             secs (quot (- (System/currentTimeMillis) started) 1000)
