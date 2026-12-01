@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.50 (2026-12-01)
 
 - `online --timeline`: the timeline open in Resolve, built from proxies, onlined in place. It finds the clips that
   are proxies from media_meta and the frames every timeline in the project uses of them; away from the NAS it asks
