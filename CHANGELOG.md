@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.54 (2026-12-01)
 
 - The review page: a span dragged on the timeline stands out over the in and out too: its sound and lines are drawn
   in ink, over a band of ink, between solid edges (it was a faint white wash, lost on the gold).
