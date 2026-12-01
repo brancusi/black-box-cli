@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- The review page's bar lines up: its settings wrap as left-aligned rows, and Import, with Proxies or Originals away
+  from the NAS beside it, stays at the bottom right. The button says what it imports ("Import proxies").
+
 ## 0.1.49 (2026-11-30)
 
 - `online --proxies`: the timeline from the proxies, at once (seconds), nothing fetched: each original's proxy

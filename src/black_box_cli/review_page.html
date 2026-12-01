@@ -196,12 +196,16 @@ body.m-spoken .under { color: inherit; font-size: inherit; line-height: inherit;
 .none { color: var(--faint); }
 
 /* the bar: always there, in the gallery and in a clip */
-footer.bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 14; background: var(--surface); border-top: 1px solid var(--line); padding: 8px 20px 10px; display: flex; gap: 0; align-items: flex-end; flex-wrap: wrap; row-gap: 8px; }
-.fgroup { display: grid; gap: 4px; padding: 0 18px; border-left: 1px solid var(--line); }
-.fgroup.sel { padding-left: 0; border-left: 0; min-width: 330px; }
+footer.bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 14; background: var(--surface); border-top: 1px solid var(--line); padding: 8px 20px 10px;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 28px; align-items: end; }
+/* the settings wrap as left-aligned rows (no dividers, so a wrapped row starts clean); Import stays at the right */
+.settings { display: flex; flex-wrap: wrap; align-items: flex-end; column-gap: 28px; row-gap: 10px; }
+.fgroup { display: grid; gap: 4px; }
+/* Import, and away from the NAS what it brings, together */
+.act { display: flex; align-items: flex-end; gap: 12px; }
 .flabel { font-size: 11px; line-height: 14px; text-transform: uppercase; letter-spacing: .08em; color: var(--faint); }
 .frow { display: flex; gap: 6px; align-items: center; height: 28px; }
-footer.bar .count { font-weight: 600; min-width: 22ch; white-space: nowrap; }
+footer.bar .count { font-weight: 600; min-width: 16ch; white-space: nowrap; }
 /* A label that changes takes the width of its longest form: both are laid on one cell, only one shown. */
 .sw { display: inline-grid; } .sw > * { grid-area: 1 / 1; } .sw > .off { visibility: hidden; }
 .stepper { display: inline-flex; align-items: stretch; height: 28px; border: 1px solid var(--line); background: var(--ground); }
@@ -216,7 +220,7 @@ footer.bar .count { font-weight: 600; min-width: 22ch; white-space: nowrap; }
 .segc button:first-child { margin-left: 0; }
 .segc button:hover { color: var(--ink); }
 .segc button.on { background: var(--ink); color: var(--ground); border-color: var(--ink); position: relative; }
-.go { margin-left: auto; height: 40px; align-self: flex-end; background: var(--mustard); color: #1a1408; border: 1px solid var(--mustard); padding: 0 14px; font-weight: 600; display: inline-flex; align-items: center; gap: 8px; }
+.go { height: 40px; align-self: flex-end; background: var(--mustard); color: #1a1408; border: 1px solid var(--mustard); padding: 0 14px; font-weight: 600; display: inline-flex; align-items: center; gap: 8px; }
 .go kbd { border-color: rgba(26,20,8,.5); color: #1a1408; }
 .go:hover:not(:disabled) { filter: brightness(1.06); }
 .go:disabled { opacity: .4; cursor: default; }
@@ -467,14 +471,10 @@ header.top .langs button { padding: 0 10px; }
 </header>
 <main id="main"></main>
 <footer class="bar">
+  <div class="settings">
   <div class="fgroup sel">
     <span class="flabel">To import</span>
     <div class="frow"><span class="count" id="count">Nothing to import</span><button class="ghost" id="all" title="Each clip shown, with its in and out, as a subclip (none twice)">Add all shown</button><button class="ghost" id="clear">Clear</button></div>
-  </div>
-  <div class="fgroup" id="from-g" style="display:none" title="This Mac is away from the NAS: Black Box points /VideoSource at its remote folder">
-    <span class="flabel">Away from the NAS</span>
-    <div class="segc" data-for="from"><button data-v="proxies" class="on" title="The proxies, at once: for a rough cut; the originals come later">Proxies</button><button data-v="originals" title="The camera originals, fetched from Black Box Source first: a minute or more for each few clips">Originals</button></div>
-    <input type="hidden" id="from" value="proxies">
   </div>
   <div class="fgroup">
     <span class="flabel">Handles</span>
@@ -498,7 +498,15 @@ header.top .langs button { padding: 0 10px; }
     <div class="segc" data-for="subs"><button data-v="en" class="on" title="What's said, a line said in another language as its English">English</button><button data-v="spoken" title="What's said, as it was said">As spoken</button></div>
     <input type="hidden" id="subs" value="en">
   </div>
-  <button class="go" id="go" disabled><span id="go-t">Import into Resolve</span> <kbd>⌘</kbd><kbd>↵</kbd></button>
+  </div>
+  <div class="act">
+    <div class="fgroup from" id="from-g" style="display:none" title="This Mac is away from the NAS: Black Box points /VideoSource at its remote folder">
+      <span class="flabel">Away from the NAS</span>
+      <div class="segc" data-for="from"><button data-v="proxies" class="on" title="The proxies, at once: for a rough cut; the originals come later">Proxies</button><button data-v="originals" title="The camera originals, fetched from Black Box Source first: a minute or more for each few clips">Originals</button></div>
+      <input type="hidden" id="from" value="proxies">
+    </div>
+    <button class="go" id="go" disabled><span id="go-t">Import into Resolve</span> <kbd>⌘</kbd><kbd>↵</kbd></button>
+  </div>
   <div class="status" id="status"></div>
 </footer>
 <div class="sheet" id="sheet"></div>
@@ -2170,7 +2178,7 @@ header.top .langs button { padding: 0 10px; }
   var REMOTE = false;
   function fetching() { return REMOTE && $("from").value === "originals"; }
   function goLabel() {
-    $("go-t").textContent = !REMOTE ? "Import into Resolve" : fetching() ? "Fetch the originals and import" : "Import proxies into Resolve";
+    $("go-t").textContent = !REMOTE ? "Import into Resolve" : fetching() ? "Import originals" : "Import proxies";
   }
   function where() {
     fetch("api/where?t=" + encodeURIComponent(TOKEN)).then(function (r) { return r.json(); }).then(function (w) {
