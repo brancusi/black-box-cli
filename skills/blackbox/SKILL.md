@@ -393,6 +393,14 @@ Only when the user wants the cut in Resolve:
   nothing fetched: the clips are the proxies (960×540; the recorders' are the whole WAVs). The originals come
   later. The review page does the same: away from the NAS its button imports proxies, or the originals
   when the editor picks Originals.
+  **Onlining that timeline later, in place:** with the timeline open in Resolve, `blackbox online --timeline`
+  finds its clips that are proxies, asks Black Box Source for the parts every timeline in the project uses of
+  them (with 2 s of roll, `--pre`/`--post`), waits, then links each one to its original: the same clip, in every
+  timeline, becomes the original (the proxy kept as its proxy); the edit isn't touched. At the office it only
+  links (the NAS has them). It takes a minute or more: **run it in the background and tell the user when it
+  exits** (what `linked` and `not_linked` say). `--dry-run` says what would come first. Run it again after the
+  editor adds clips from proxies: only those are fetched (Black Box keeps what each original already holds).
+  `nothing-to-online`: no clip of that timeline is a proxy. Resolve must stay open with that project.
 - **A project ready to edit:** `blackbox edl build <id>` asks the studio's Mac mini, through the Black Box app on
   this Mac, to build the cut as a new Resolve project on the shared database, named "<title> (<id>)" in the
   "Black Box cuts" folder: the originals laid out, the recorders' audio synced to them, the proxies linked. It

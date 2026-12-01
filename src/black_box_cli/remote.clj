@@ -72,12 +72,13 @@
 
 (defn fetch!
   "Asks Black Box for `clips` (a request recorded in the edit's `folder`, or the one it already recorded for the same
-  clips, unless that failed) and waits until the request is over or `deadline` (ms since the epoch) passes, asking
+  clips, unless that failed or got only some of them) and waits until the request is over or `deadline` (ms since the epoch) passes, asking
   again every `poll-ms` and telling `say` how it's going. {:request :reused :state :pieces :over} or {:error}."
   [env folder title clips {:keys [poll-ms deadline say]}]
   (let [prev (earlier folder clips)
         [prev-status _] (when prev (app/ask env ["remote" "status" (:request prev)]))
-        reuse? (and prev-status (not (#{"failed" "cancelled"} (:state prev-status))))
+        ;; a request that ended with some parts failed (partial) is asked again: Black Box fetches only what's missing
+        reuse? (and prev-status (not (#{"failed" "cancelled" "partial"} (:state prev-status))))
         [made err] (when-not reuse?
                      (app/ask env ["remote" "request"]
                               (json/generate-string (array-map :title title :handles 0 :clips clips))))]

@@ -227,13 +227,14 @@
   (let [py (get env "BLACKBOX_RESOLVE_PYTHON" resolve-python)]
     (when (and (fs/regular-file? py) (fs/executable? py)) py)))
 
-(defn build!
-  "Runs resolve_build.py on the plan at `plan-path`: [its result, nil] or [nil {:code :message}]."
-  [env plan-path]
+(defn run-script!
+  "Runs `script` (resolve_build.py, resolve_timeline.py) with Resolve's Python on the plan at `plan-path`: [its
+  result, nil] or [nil {:code :message}]."
+  [env script-name plan-path]
   (if-let [py (python env)]
     (let [script (fs/create-temp-file {:prefix "blackbox-resolve-" :suffix ".py"})]
       (try
-        (spit (str script) (slurp (io/resource "black_box_cli/resolve_build.py")))
+        (spit (str script) (slurp (io/resource (str "black_box_cli/" script-name))))
         (let [{:keys [out err exit]} (process/sh py (str script) (str plan-path))
               doc (try (json/parse-string (last (str/split-lines (str out))) true) (catch Exception _ nil))]
           (cond
@@ -243,3 +244,8 @@
                         :message (or (first (remove str/blank? (str/split-lines (str err out)))) "no answer")}]))
         (finally (fs/delete-if-exists script))))
     [nil {:code "no-resolve" :message "DaVinci Resolve isn't installed on this Mac (its Python wasn't found)"}]))
+
+(defn build!
+  "Runs resolve_build.py on the plan at `plan-path`: [its result, nil] or [nil {:code :message}]."
+  [env plan-path]
+  (run-script! env "resolve_build.py" plan-path))

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `online --timeline`: the timeline open in Resolve, built from proxies, onlined in place. It finds the clips that
+  are proxies from media_meta and the frames every timeline in the project uses of them; away from the NAS it asks
+  Black Box Source for those parts (with roll) and waits; then it links each clip to its original at
+  `/VideoSource/<path>` (Resolve's LinkFullResolutionMedia; a recorder's, whose copy is the whole WAV, by
+  ReplaceClip). At the office it only links. `--dry-run` says what would come. Run again after adding clips: only
+  those are fetched. A request that ended with some parts failed is asked again rather than waited for.
+
 - The review page's bar lines up: its settings wrap as left-aligned rows, and Import, with Proxies or Originals away
   from the NAS beside it, stays at the bottom right. The button says what it imports ("Import proxies").
 

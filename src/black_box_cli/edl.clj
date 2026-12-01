@@ -6,6 +6,7 @@
    [babashka.fs :as fs]
    [black-box-cli.app :as app]
    [black-box-cli.archive :as archive]
+   [black-box-cli.timeline :as timeline]
    [black-box-cli.cutlist :as cutlist]
    [black-box-cli.cuts :as cuts]
    [black-box-cli.db :as db]
@@ -457,10 +458,7 @@
                 (when (seq failed)
                   (str "; " (count failed) " didn't come: " (str/join ", " (map #(fs/file-name (str (:rel %))) failed)))))}))
 
-(defn online-cmd
-  "`blackbox online <edit|cutlist|->`: an edit taken back to its source files, each clip with its pre- and
-  post-roll, as a new timeline in DaVinci Resolve on this Mac (the owner's decision, 2026-11-23). A cut list is
-  saved as an edit first, as `edl new` saves it."
+(defn- edit-online-cmd
   [{:keys [home opts args] :as ctx}]
   (let [place (:into opts)
         _ (when-not (resolve/intos place)
@@ -633,6 +631,21 @@
            (conj (str "The timeline plays the proxies (960×540): for the originals, run `blackbox online " id
                       "` without --proxies (away from the NAS it fetches them first)"))
            true (conj (str "Run `blackbox online " id "` again for another timeline (--pre/--post to change the roll)")))]))))
+
+(defn online-cmd
+  "`blackbox online <edit|cutlist|->`: an edit taken back to its source files, each clip with its pre- and
+  post-roll, as a new timeline in DaVinci Resolve on this Mac (the owner's decision, 2026-11-23). A cut list is
+  saved as an edit first, as `edl new` saves it. `--timeline`: the timeline open in Resolve, built from proxies,
+  onlined in place (black-box-cli.timeline)."
+  [{:keys [opts args] :as ctx}]
+  (cond
+    (and (:timeline opts) (:edit args))
+    (out/fail! "usage" "pass an edit or --timeline, not both" {:help ["Run `blackbox online --help`"]})
+    (:timeline opts) (timeline/online-cmd ctx)
+    (nil? (:edit args))
+    (out/fail! "usage" "`blackbox online` needs an edit (or --timeline, for the timeline open in Resolve)"
+               {:help ["Run `blackbox online --help`"]})
+    :else (edit-online-cmd ctx)))
 
 (defn list-cmd
   "`blackbox edl list`."

@@ -150,13 +150,14 @@
                 "\"Black Box cuts\" folder, named \"<title> (<id>)\". Each cut is built once; `edl show` gives its state.\n")}
    {:path ["online"] :phase 15
     :summary "an edit → a new DaVinci Resolve timeline on this Mac, from the source files, with pre- and post-roll"
-    :args [{:arg "edit" :doc "an edit's id (or part of it) from `blackbox edl list`, or a cut list file, or - for stdin"}]
+    :args [{:arg "edit" :optional true :doc "an edit's id (or part of it) from `blackbox edl list`, or a cut list file, or - for stdin (or --timeline)"}]
     :flags (-> [{:flag "--pre" :value "s" :default "2" :doc "seconds before each clip's in (default 2; a clip's own `pre` first)"}
                 {:flag "--post" :value "s" :default "2" :doc "seconds after each clip's out (default 2; a clip's own `post` first)"}
                 {:flag "--into" :value "auto|current|new-project" :default "auto"
                  :doc "auto (default): the open project (an untitled one too), or a new one when Resolve wasn't running; current; new-project"}
                 {:flag "--db" :value "name" :doc "the Resolve database to use (`local` for this Mac's); default the current one"}
                 {:flag "--originals" :value "folder" :doc "where the NAS's media/ folder is mounted, if not where the index says"}
+                {:flag "--timeline" :doc "instead of an edit: online the timeline open in Resolve, built from proxies, in place (away from the NAS its parts come from Black Box Source first; then each proxy clip is linked to its original)"}
                 {:flag "--proxies" :doc "build the timeline from the proxies, at once: nothing fetched (away from the NAS, for a rough cut; its originals come later)"}
                 {:flag "--no-fetch" :doc "away from the NAS: don't ask Black Box Source for the clips (only those already on this Mac are used)"}
                 {:flag "--timeout" :value "minutes" :parse :int :default 60 :doc "away from the NAS: how long to wait for the clips (default 60)"}
