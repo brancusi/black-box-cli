@@ -46,6 +46,7 @@
                  "case \"$2 $3\" in\n"
                  "  \"roots --format\") cat \"$d/roots\" ;;\n"
                  "  \"remote request\") cat > \"$d/request.json\"; cat \"$d/made\" ;;\n"
+                 "  \"notice --format\") cat >> \"$d/notices\"; echo >> \"$d/notices\"; echo '{\"ok\":true}' ;;\n"
                  "  \"remote status\") if [ \"$4\" = --format ]; then cat \"$d/overview\"; else cat \"$d/done\"; fi ;;\n"
                  "esac\n"))
     (fs/set-posix-file-permissions f "rwxr-xr-x")
@@ -65,6 +66,12 @@
    {:clip "c2" :timeline "Kiln cut" :here true :kind "audio" :from 0 :to 48}
    {:clip "c3" :timeline "Kiln cut" :here true :kind "video" :from 0 :to 48}
    {:clip "c4" :timeline "Kiln cut" :here true :kind "audio" :from 0 :to 48}])
+
+(defn- notices
+  "The notices the fake Black Box was sent, in order."
+  [dir]
+  (let [f (fs/path dir "notices")]
+    (if (fs/exists? f) (mapv #(json/parse-string % true) (remove str/blank? (str/split-lines (slurp (str f))))) [])))
 
 (defn- run [app python & args]
   (let [res (s/cli* {:env {"BLACKBOX_RESOLVE_PYTHON" python "BLACKBOX_APP" app "PATH" "" "BLACKBOX_REMOTE_POLL_S" "0.02"}}
@@ -101,7 +108,16 @@
       (is (= ["Older cut"] (:also_in out)))
       (is (str/starts-with? (:remote out) "2 parts from Black Box Source (request r1): done"))
       (is (= 2 (:linked out)))
-      (is (str/includes? (first (:help out)) "plays the originals now")))))
+      (is (str/includes? (first (:help out)) "plays the originals now")))
+    (testing "Black Box is told how it goes: asking (with a toast), the request, linking, done (a toast again)"
+      (let [ns (notices dir)]
+        (is (= ["asking" "waiting" "linking" "done"] (map :step ns)))
+        (is (= 1 (count (distinct (map :id ns)))) "one piece of work")
+        (is (every? #(= ["Kiln cut" "Link"] [(:title %) (:last %)]) ns))
+        (is (= [true nil nil true] (map :show ns)))
+        (is (= [nil "r1" "r1" "r1"] (map :request ns)))
+        (is (= "done" (:state (last ns))))
+        (is (= "Plays the originals · 2 clips, 0 MB" (str/replace (:detail (last ns)) #" in .*" "")))))))
 
 (deftest at-the-office-only-linked
   (let [{:keys [app dir]} (fake-black-box false)
@@ -110,7 +126,21 @@
     (is (= 0 (:exit out)) (pr-str out))
     (is (= "at the office: the originals are on the NAS" (:remote out)))
     (is (not (fs/exists? (fs/path dir "request.json"))) "nothing asked of Black Box Source")
+    (is (= [] (notices dir)) "nothing to show for a link alone")
     (is (= 2 (count (:links (json/parse-string (slurp (str (fs/path (:dir r) "link.json"))) true)))))))
+
+(deftest a-failure-is-shown
+  (let [{:keys [app dir]} (fake-black-box true)
+        _ (spit (str (fs/path dir "roots")) ; Black Box wants the remote folder but hasn't switched /VideoSource yet
+                (json/generate-string {:roots {"/VideoSource" "/Volumes/NAS/MMM"} :asset_source {:mode "auto" :wants "remote"}}))
+        r (fake-resolve clips uses)
+        out (run app (:python r) "online" "--timeline")
+        ns (notices dir)]
+    (is (= [1 "video-source-not-switched"] [(:exit out) (get-in out [:error :code])]))
+    (is (= ["asking" "waiting" nil] (map :step ns)))
+    (is (= "failed" (:state (last ns))))
+    (is (true? (:show (last ns))))
+    (is (str/includes? (:detail (last ns)) "/VideoSource doesn't point at them yet"))))
 
 (deftest nothing-to-online
   (let [{:keys [app]} (fake-black-box true)

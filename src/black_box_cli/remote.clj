@@ -70,21 +70,42 @@
        ", " (str/replace (mb (reduce + 0 (map #(if (= "done" (:state %)) (:bytes % 0) (:fetched % 0)) pieces))) #" MB$" "")
        " of " (mb (reduce + 0 (keep :bytes pieces)))))
 
+(defn notice!
+  "Tells Black Box about work in progress (`BlackBox --cli notice`, Black Box 0.47 and later): its menu bar icon, a
+  row in its panel, a toast, and a notification when it ends. `n` is {:id :title :state :step :detail :request :last
+  :show}; nil values are left out. Best effort: an older Black Box, or none running, is ignored."
+  [env n]
+  (when n
+    (app/ask env ["notice"] (json/generate-string (into {} (remove (comp nil? val)) n))))
+  nil)
+
+(defn size
+  "Bytes in a few characters, as Black Box shows them: 384 MB, 1.7 GB."
+  [n]
+  (let [mb (/ (double (or n 0)) 1e6)]
+    (if (< mb 1000) (str (Math/round mb) " MB") (format "%.1f GB" (/ mb 1000)))))
+
 (defn fetch!
   "Asks Black Box for `clips` (a request recorded in the edit's `folder`, or the one it already recorded for the same
   clips, unless that failed or got only some of them) and waits until the request is over or `deadline` (ms since the epoch) passes, asking
-  again every `poll-ms` and telling `say` how it's going. {:request :reused :state :pieces :over} or {:error}."
-  [env folder title clips {:keys [poll-ms deadline say]}]
+  again every `poll-ms` and telling `say` how it's going. With `notice` ({:id :title :last}), Black Box shows it: asking
+  (with a toast), then the request's progress. {:request :reused :state :pieces :over} or {:error}."
+  [env folder title clips {:keys [poll-ms deadline say notice]}]
   (let [prev (earlier folder clips)
         [prev-status _] (when prev (app/ask env ["remote" "status" (:request prev)]))
         ;; a request that ended with some parts failed (partial) is asked again: Black Box fetches only what's missing
         reuse? (and prev-status (not (#{"failed" "cancelled" "partial"} (:state prev-status))))
+        files (count (distinct (map :rel clips)))
+        _ (notice! env (when notice (assoc notice :step "asking" :show true
+                                           :detail (str "Asking Black Box Source for " (count clips) " part" (when (not= 1 (count clips)) "s")
+                                                        " of " files " file" (when (not= 1 files) "s")))))
         [made err] (when-not reuse?
                      (app/ask env ["remote" "request"]
                               (json/generate-string (array-map :title title :handles 0 :clips clips))))]
     (if err
       {:error err}
       (let [id (if reuse? (:request prev) (:request made))]
+        (notice! env (when notice (assoc notice :step "waiting" :request id)))
         (when-not reuse?
           (cuts/write-new! (fs/path folder (str "online-" (cuts/stamp) "-remote.json"))
                            (json/generate-string (array-map :request id :title title :clips clips) {:pretty true})))

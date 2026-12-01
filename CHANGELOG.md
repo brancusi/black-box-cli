@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- `online` and `online --timeline` tell Black Box (0.47 and later) how they're going: the menu bar icon, the panel and
+  a toast show the steps (asking Black Box Source, preparing, downloading, linking or importing into Resolve) and
+  how it ended (`BlackBox --cli notice`). Best effort: an older Black Box is left alone.
+
 ## 0.1.50 (2026-12-01)
 
 - `online --timeline`: the timeline open in Resolve, built from proxies, onlined in place. It finds the clips that

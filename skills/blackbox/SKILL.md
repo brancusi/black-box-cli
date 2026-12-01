@@ -398,7 +398,8 @@ Only when the user wants the cut in Resolve:
   them (with 2 s of roll, `--pre`/`--post`), waits, then links each one to its original: the same clip, in every
   timeline, becomes the original (the proxy kept as its proxy); the edit isn't touched. At the office it only
   links (the NAS has them). It takes a minute or more: **run it in the background and tell the user when it
-  exits** (what `linked` and `not_linked` say). `--dry-run` says what would come first. Run it again after the
+  exits** (what `linked` and `not_linked` say). Black Box shows the editor how it's going meanwhile (the menu bar
+  icon, its panel, a toast when it starts and ends), so there's no need to report progress, only the end. `--dry-run` says what would come first. Run it again after the
   editor adds clips from proxies: only those are fetched (Black Box keeps what each original already holds).
   `nothing-to-online`: no clip of that timeline is a proxy. Resolve must stay open with that project.
 - **A project ready to edit:** `blackbox edl build <id>` asks the studio's Mac mini, through the Black Box app on

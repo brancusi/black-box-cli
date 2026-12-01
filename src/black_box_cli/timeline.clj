@@ -80,15 +80,16 @@
 (defn- fetch!
   "Away from the NAS: the parts `want`ed, from Black Box Source, waited for. The request's result, or the command
   stops with what to do."
-  [{:keys [env opts]} here folder title want]
+  [{:keys [env opts] :as ctx} here folder title want]
   (when-not (:connected here)
     (out/fail! "not_connected" (str "this Mac is away from the NAS (/VideoSource is " (:folder here)
                                     ") and isn't connected to Black Box Source, which sends the originals")
                {:help (remote/help-for "not_connected")}))
   (let [minutes (or (:timeout opts) 60)
         poll-ms (long (* 1000 (or (some-> (get env "BLACKBOX_REMOTE_POLL_S") parse-double) 10.0)))
+        n (some-> (:notice ctx) (reset! {:id (str "online-" (cuts/stamp)) :title title :last "Link"}))
         r (remote/fetch! env folder title want {:poll-ms poll-ms :deadline (+ (System/currentTimeMillis) (* 60000 minutes))
-                                                :say out/note!})]
+                                                :say out/note! :notice n})]
     (when-let [e (:error r)]
       (out/fail! (:code e) (str "Black Box Source: " (:message e) "; nothing was linked") {:help (remote/help-for (:code e))}))
     (when-not (:over r)
@@ -132,7 +133,9 @@
        ["Run the same without --dry-run (in the background: away from the NAS it waits for the originals)"]]
       (let [folder (fs/create-dirs (fs/path (:timelines (index/paths ctx))
                                             (str (cuts/slug timeline) "-" (cuts/slug (subs (str timeline_id) 0 (min 8 (count (str timeline_id))))))))
-            got (when (and (:remote? here) (seq want)) (fetch! ctx here folder (str project " / " timeline) want))
+            started (System/currentTimeMillis)
+            got (when (and (:remote? here) (seq want)) (fetch! ctx here folder timeline want))
+            n (some-> (:notice ctx) deref)
             failed (set (keep #(when (#{"failed" "cancelled"} (:state %)) (:rel %)) (:pieces got)))
             _ (when (and got (not (:switched? (remote/where env)))) ; the clips are here, not yet where /VideoSource points
                 (out/fail! "video-source-not-switched"
@@ -140,10 +143,24 @@
                            {:help ["Quit Resolve, wait a moment, open the project and the timeline again, then run this again: nothing is fetched twice"]}))
             links (vec (for [[id {:keys [rel]}] proxies :when (not (failed rel))]
                          (array-map :clip id :path (str video-source rel))))
+            _ (remote/notice! env (when n (assoc n :step "linking" :request (:request got)
+                                                 :detail (str "Linking " (count links) " clip" (when (not= 1 (count links)) "s") " in Resolve"))))
             res (ask-resolve! env {:mode "link" :project project_id :project_name project :timeline timeline_id :timeline_name timeline
                                    :links links})
             names (fn [ids] (mapv #(:name (proxies %)) ids))
-            not-linked (concat (:failed res) (:not_found res))]
+            not-linked (concat (:failed res) (:not_found res))
+            linked (+ (count (:linked res)) (count (:already res)))
+            secs (quot (- (System/currentTimeMillis) started) 1000)
+            _ (when n
+                (remote/notice! env (assoc n :step "done" :show true :request (:request got)
+                                           :state (if (seq not-linked) "failed" "done")
+                                           :detail (if (seq not-linked)
+                                                     (str "Linked " linked " of " (+ linked (count not-linked)) " clips; "
+                                                          (count not-linked) " didn't come: run it again")
+                                                     (str "Plays the originals · " linked " clip" (when (not= 1 linked) "s") ", "
+                                                          (remote/size (reduce + 0 (keep :bytes (:pieces got)))) " in "
+                                                          (if (< secs 60) (str secs " s") (str (Math/round (/ secs 60.0)) " min"))))))
+                (reset! (:notice ctx) nil))]
         [(apply array-map
                 (concat head
                         [:remote (cond got (str (count (:pieces got)) " part" (when (not= 1 (count (:pieces got))) "s") " from Black Box Source (request "

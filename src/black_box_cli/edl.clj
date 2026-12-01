@@ -417,7 +417,7 @@
 (defn- fetch-originals!
   "Away from the NAS: asks Black Box Source, through Black Box, for the `wanted` clips of edit `id` and waits until
   they're on this Mac (`--timeout` minutes), or stops `online` with what to do. {:request :line}."
-  [{:keys [env opts say]} here folder id title wanted]
+  [{:keys [env opts say] :as ctx} here folder id title wanted]
   (when-not (:connected here)
     (out/fail! "not_connected" (str "this Mac is away from the NAS (/VideoSource is " (:folder here)
                                     ") and isn't connected to Black Box Source, which sends the originals")
@@ -426,8 +426,9 @@
         ;; the flag's default; the review page's Import calls online without flags
         minutes (or (:timeout opts) 60)
         started (System/currentTimeMillis)
+        n (some-> (:notice ctx) (reset! {:id (str "online-" (cuts/stamp)) :title title :last "Import"}))
         r (remote/fetch! env folder title wanted {:poll-ms poll-ms :deadline (+ started (* 60000 minutes))
-                                                  :say (or say out/note!)})
+                                                  :say (or say out/note!) :notice n})
         took (quot (- (System/currentTimeMillis) started) 1000)
         failed (filter #(#{"failed" "cancelled"} (:state %)) (:pieces r))]
     (when-let [e (:error r)]
@@ -444,6 +445,7 @@
                                      ", " (:state r) "); nothing was built in Resolve")
                  {:help [(str "Run `BlackBox --cli remote status " (:request r) "` to see why")
                          (str "Run `blackbox online " id "` again to ask again, or with --no-fetch to build it without them")]}))
+    (remote/notice! env (when n (assoc n :step "importing" :request (:request r) :detail "Importing the originals into Resolve")))
     (let [now (remote/where env)]
       (when-not (:switched? now)
         (out/fail! "video-source-not-switched"
@@ -637,15 +639,26 @@
   post-roll, as a new timeline in DaVinci Resolve on this Mac (the owner's decision, 2026-11-23). A cut list is
   saved as an edit first, as `edl new` saves it. `--timeline`: the timeline open in Resolve, built from proxies,
   onlined in place (black-box-cli.timeline)."
-  [{:keys [opts args] :as ctx}]
+  [{:keys [env opts args] :as ctx}]
   (cond
     (and (:timeline opts) (:edit args))
     (out/fail! "usage" "pass an edit or --timeline, not both" {:help ["Run `blackbox online --help`"]})
-    (:timeline opts) (timeline/online-cmd ctx)
-    (nil? (:edit args))
+    (and (nil? (:timeline opts)) (nil? (:edit args)))
     (out/fail! "usage" "`blackbox online` needs an edit (or --timeline, for the timeline open in Resolve)"
                {:help ["Run `blackbox online --help`"]})
-    :else (edit-online-cmd ctx)))
+    :else
+    ;; Once originals are asked for, Black Box shows the work (remote/notice!); this tells it how it ended, unless
+    ;; the command said so itself (it empties the atom then).
+    (let [notice (atom nil)
+          ctx (assoc ctx :notice notice)]
+      (try
+        (let [r (if (:timeline opts) (timeline/online-cmd ctx) (edit-online-cmd ctx))]
+          (remote/notice! env (some-> @notice (assoc :state "done" :step "done" :show true
+                                                     :detail "In Resolve, from the originals")))
+          r)
+        (catch clojure.lang.ExceptionInfo e
+          (remote/notice! env (some-> @notice (assoc :state "failed" :show true :detail (ex-message e))))
+          (throw e))))))
 
 (defn list-cmd
   "`blackbox edl list`."
