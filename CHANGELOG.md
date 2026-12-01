@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.53 (2026-12-01)
 
 - Recorders play whole in Resolve: away from the NAS, `online`, `online --proxies` (the review page's Import) and
   `online --timeline` give Resolve each recorder at /AssetSource (media_meta's exact copy of its whole WAV), never
