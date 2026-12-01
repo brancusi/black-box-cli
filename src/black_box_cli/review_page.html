@@ -283,8 +283,9 @@ button:focus, video:focus, [tabindex]:focus { outline: none; }
 .track .rng { position: absolute; top: 0; bottom: 0; background: var(--range); border-left: 2px solid var(--mustard); border-right: 2px solid var(--mustard); pointer-events: none; }
 .track .head { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--ink); pointer-events: none; }
 .track .head::before { content: ""; position: absolute; top: 0; left: -4px; border: 5px solid transparent; border-top-color: var(--ink); }
-/* a span dragged on the timeline: ↵ makes it the in and out */
-.track .span { position: absolute; top: 0; bottom: 0; background: rgba(255,255,255,.14); border-left: 1px solid var(--ink); border-right: 1px solid var(--ink); pointer-events: none; }
+/* a span dragged on the timeline: ↵ makes it the in and out. Its sound is drawn in ink (drawWave), over a band
+   of ink, edged in ink: it reads over the gold in and out as well as outside it */
+.track .span { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--ink) 12%, transparent); border-left: 2px solid var(--ink); border-right: 2px solid var(--ink); pointer-events: none; }
 .track .span[hidden] { display: none; }
 .track .span span { position: absolute; top: calc(100% + 4px); left: 50%; transform: translateX(-50%); white-space: nowrap; font: 11px/16px var(--font-mono); color: var(--ink); padding: 1px 6px; background: var(--surface); border: 1px solid var(--line-strong); }
 .track .hov { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--line-strong); pointer-events: none; }
@@ -1824,12 +1825,14 @@ header.top .langs button { padding: 0 10px; }
     if (cv.width !== W) cv.width = W; if (cv.height !== H) cv.height = H;
     var g = cv.getContext("2d"), dpr = devicePixelRatio; g.clearRect(0, 0, W, H);
     var lane = Math.round(12 * dpr), top = lane + Math.round(4 * dpr), mid = top + (H - top) / 2, half = (H - top) / 2 - 2 * dpr;
-    var ink = cssVar("--muted"), dim = cssVar("--line-strong"), gold = cssVar("--mustard");
+    var ink = cssVar("--muted"), dim = cssVar("--line-strong"), gold = cssVar("--mustard"), mark = cssVar("--ink");
+    // a span being marked (dragged, ↵ to use it): drawn in ink, over the in and out or not
+    var sp = span, inSpan = function (a, b) { return sp && b > sp.s && a < sp.e; };
     // the lines said: a block each, gold within the in and out
     var ls = (D.files[c.rel] || {}).lines || [];
     ls.forEach(function (l) {
       var x0 = Math.floor(W * l.start / d), x1 = Math.max(x0 + Math.round(2 * dpr), Math.ceil(W * l.end / d) - Math.round(1 * dpr));
-      g.fillStyle = l.end > r.start && l.start < r.end ? gold : dim;
+      g.fillStyle = inSpan(l.start, l.end) ? mark : l.end > r.start && l.start < r.end ? gold : dim;
       g.fillRect(x0, Math.round(2 * dpr), x1 - x0, lane - Math.round(4 * dpr));
     });
     // the sound
@@ -1840,7 +1843,7 @@ header.top .langs button { padding: 0 10px; }
         var t0 = d * x / W, t1 = d * (x + bw) / W, i0 = Math.floor(t0 * pk.per), i1 = Math.max(i0 + 1, Math.ceil(t1 * pk.per)), m = 0;
         for (var i = i0; i < i1 && i < pk.v.length; i++) if (pk.v[i] > m) m = pk.v[i];
         var a = Math.min(1, Math.sqrt(m / pk.top)), h = Math.max(dpr, a * half);
-        g.fillStyle = t1 > r.start && t0 < r.end ? gold : ink;
+        g.fillStyle = inSpan(t0, t1) ? mark : t1 > r.start && t0 < r.end ? gold : ink;
         g.fillRect(x, mid - h, bw, h * 2);
       }
     } else {
@@ -1895,8 +1898,9 @@ header.top .langs button { padding: 0 10px; }
   var span = null;
   function showSpan(sp) {
     span = sp && sp.e - sp.s > 0.04 ? sp : null;
-    var el = $("d-span"); el.hidden = !span;
+    var el = $("d-span"), was = !el.hidden; el.hidden = !span;
     if (span) { var d = durNow(); el.style.left = (100 * span.s / d) + "%"; el.style.width = (100 * (span.e - span.s) / d) + "%"; }
+    if (span || was) drawWave();
   }
   function useSpan() {
     if (!span || cur === null) return false;
