@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.52 (2026-12-01)
 
 - Selects and cuts are pictures: in a cut list (`edl new`, `review new`, `online`), a recorder's clip becomes the
   clip of the camera heard with it at that moment (by the sync map, the speaker's face on screen first), with the
