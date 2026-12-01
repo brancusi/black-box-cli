@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Selects and cuts are pictures: in a cut list (`edl new`, `review new`, `online`), a recorder's clip becomes the
+  clip of the camera heard with it at that moment (by the sync map, the speaker's face on screen first), with the
+  same words; `online` and the review page's Import lay the recorder in synced under it, as for any camera. A
+  moment no camera was heard with stays sound only, with a warning. `--audio-only` keeps recorder clips as sound.
+
 ## 0.1.51 (2026-12-01)
 
 - `online` and `online --timeline` tell Black Box (0.47 and later) how they're going: the menu bar icon, the panel and
