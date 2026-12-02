@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.56 (2026-12-02)
 
 - Recorders are no longer dropped without a word when an edit is onlined (`online`, `online --proxies`, the review
   page's Import):
