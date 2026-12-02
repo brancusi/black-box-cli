@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- Recorders are no longer dropped without a word when an edit is onlined (`online`, `online --proxies`, the review
+  page's Import):
+  - **A clip that runs to the end of its file keeps its recorder.** Black Box rounds the time a recorder covers to a
+    hundredth of a second (103.1 for a file of 103.103), and a clip reaching past that lost its recorder.
+  - **A recorder that started or stopped during a clip** is laid under the part it heard, at its place (one file
+    after another when a recorder's files split the clip), and a warning says what it didn't cover. It was left out.
+  - **Every recorder left out is named:** one too unsure, one that heard under half a second of the clip, and one
+    whose timecode says it was recording then though Black Box's sync map doesn't pair it ("ask Black Box").
+- Pairs Black Box matched by timecode (`timecode+waveform`, `timecode`; coming in Black Box's engine) are trusted at
+  any confidence. `synced_audio` says how many came by timecode.
+- A recorder's line becomes a camera's clip only through a pair sure enough for `online` to lay the recorder under it
+  (it took any pair, and the online then left the recorder out).
+
 ## 0.1.55 (2026-12-02)
 
 - `online --timeline` links as it goes: away from the NAS, each file's clips are linked in Resolve as soon as all its

@@ -572,7 +572,9 @@
                               (seq audio) (str (count audio) " recorder clip" (when (next audio) "s") " from "
                                                (count (distinct (map :track audio))) " recorder"
                                                (when (next (distinct (map :track audio))) "s")
-                                               ", each on its own tracks from A2, synced by the sync map")
+                                               ", each on its own tracks from A2, synced by the sync map"
+                                               (let [n (count (filter sync/timecode? audio))]
+                                                 (when (pos? n) (str " (" n " by timecode)"))))
                               :else "none: no recorder synced with these clips")
               :subtitles (cond
                            (:no-subtitles opts) "none (--no-subtitles)"

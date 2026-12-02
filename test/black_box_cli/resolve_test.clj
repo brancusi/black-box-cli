@@ -5,9 +5,12 @@
    [babashka.fs :as fs]
    [babashka.process :as process]
    [black-box-cli.cutlist :as cutlist]
+   [black-box-cli.db :as db]
    [black-box-cli.edl :as edl]
+   [black-box-cli.probe :as probe]
    [black-box-cli.resolve :as resolve]
    [black-box-cli.support :as s]
+   [black-box-cli.sync :as sync]
    [cheshire.core :as json]
    [clojure.string :as str]
    [clojure.test :refer [deftest is testing]]))
@@ -71,9 +74,10 @@
     (testing "--dry-run: the clips with their handles; nothing written, Resolve not asked"
       (let [out (run python stdin "online" "-" "--dry-run")]
         (is (= 0 (:exit out)))
-        (is (= [{:n 1 :file "C5274.MP4" :in "0:09.0" :out "0:32.5" :pre 1.0 :post 20.5 :length 23.5 :recorders 0}
+        (is (= [{:n 1 :file "C5274.MP4" :in "0:09.0" :out "0:32.5" :pre 1.0 :post 20.5 :length 23.5 :recorders 1}
                 {:n 2 :file "C5274.MP4" :in "0:00.0" :out "0:05.0" :pre 1.0 :post 2.0 :length 5.0 :recorders 0}]
-               (:cut out)))
+               (:cut out))
+            "DJI_01 started at 13.2 s, within the first clip: it's laid under the part it heard, not left out")
         (is (not (fs/exists? (fs/path dir "plan.json"))))))
     (testing "the plan Resolve's Python gets, and what it said"
       (let [out (run python stdin "online" "-" "--into" "new-project")
@@ -142,6 +146,17 @@
                  :in_frame 139 :out_frame 306 :record_frame 0 :clip_frame 0 :track 1 :tc nil :tc_fps (/ 24000.0 1001)}]
                (:audio plan))
             "recorder time = camera time + offset_s, the clip's own length, at the clip's place")))
+    (testing "a recorder that started within a clip is laid under the part it heard, at its place, and said so"
+      (let [out (run python "title: Kiln\nC5274.MP4 0:10-0:20\n" "online" "-" "--pre" "1" "--post" "1")
+            plan (json/parse-string (slurp (str (fs/path dir "plan.json"))) true)]
+        (is (= [1] (map :recorders (:cut out))))
+        (is (= [{:source_path "/nowhere/media/2026/09/16/audio/DJI_01.WAV" :in_s 0.0 :out_s 7.8
+                 :in_frame 0 :out_frame 187 :record_frame 101 :clip_frame 101 :track 1 :tc nil :tc_fps (/ 24000.0 1001)}]
+               (:audio plan))
+            "9-21 s of the camera; DJI_01 from 13.2 s: 7.8 s of it, 4.2 s into the clip")
+        (is (some #(str/includes? % "recorder audio/DJI is laid under 0:07.8 of its 0:12.0 (0:13.2-0:21.0)")
+                  (:warnings out))
+            (pr-str (:warnings out)))))
     (testing "--no-audio"
       (run python cut "online" "-" "--no-audio")
       (is (= [] (:audio (json/parse-string (slurp (str (fs/path dir "plan.json"))) true)))))))
@@ -183,3 +198,38 @@
           (str "C0001 is taken by its path over another card's of the same name; C0003 Resolve matched by its name to "
                "another card's file: not taken, it's imported; the recorder in a bin's own bin is found; the editor's "
                "timeline is back on screen; a name Resolve would turn down (a colon in a title) is made one it takes")))))
+
+(deftest a-recorder-is-never-left-out-without-a-word
+  (let [covered @#'resolve/covered]
+    (testing "an overlap rounded to a hundredth still covers the clip to the end of its file"
+      (is (= [100.0 103.103] (covered {:start 100.0 :end 103.103} {:o0 0.0 :o1 103.1})))
+      (is (= [10.0 20.0] (covered {:start 10.0 :end 20.0} {:o0 10.01 :o1 25.0}))))
+    (testing "a recorder that stopped or started within it covers its part"
+      (is (= [10.0 15.0] (covered {:start 10.0 :end 20.0} {:o0 0.0 :o1 15.0})))
+      (is (= [12.0 20.0] (covered {:start 10.0 :end 20.0} {:o0 12.0 :o1 30.0}))))
+    (testing "one that ran at another time, none"
+      (is (nil? (covered {:start 10.0 :end 20.0} {:o0 30.0 :o1 40.0})))))
+  (testing "a pair matched by timecode is trusted whatever its waveform scored; others at 0.5 and up"
+    (is (sync/trusted? {:method "timecode" :confidence 0.3}))
+    (is (sync/trusted? {:method "timecode+waveform" :confidence 0.45}))
+    (is (sync/trusted? {:method "words+waveform" :confidence 0.5}))
+    (is (not (sync/trusted? {:method "fingerprint" :confidence 0.49}))))
+  (testing "a recorder whose timecode says it ran through a camera's clip, unpaired in the sync map, is named"
+    (let [dir (fs/create-temp-dir {:prefix "bbcli-probe-"})
+          idx (str (fs/path dir "transcripts.sqlite"))
+          row (fn [m] (merge (zipmap @#'probe/cols (repeat nil)) m))
+          unpaired @#'resolve/unpaired-by-timecode]
+      (db/run! (probe/path idx) @#'probe/schema-sql {})
+      (db/run! (probe/path idx) @#'probe/insert-sql
+               {:docs (json/generate-string
+                       [(row {:rel "media/2026/09/16/src/fx3/A001.MP4" :kind "video" :timecode "13:00:00:00" :rate "24000/1001"})
+                        ;; 13:00:00:00 at 23.976 is 46846.8 s since midnight (frames over the exact rate)
+                        (row {:rel "media/2026/09/16/audio/T01.WAV" :name "T01.WAV" :kind "audio" :start_s 46700.0 :duration 600.0})
+                        (row {:rel "media/2026/09/16/audio/T02.WAV" :name "T02.WAV" :kind "audio" :start_s 46850.0 :duration 600.0})
+                        (row {:rel "media/2026/09/17/audio/T03.WAV" :name "T03.WAV" :kind "audio" :start_s 46700.0 :duration 600.0})])
+                :schema "2" :files "" :skipped "0"})
+      (is (= ["T01.WAV"] (unpaired idx {:rel "media/2026/09/16/src/fx3/A001.MP4" :start 0.0 :end 30.0} #{}))
+          "T02 started after the clip did; T03 is another day")
+      (is (nil? (unpaired idx {:rel "media/2026/09/16/src/fx3/A001.MP4" :start 0.0 :end 30.0}
+                          #{"media/2026/09/16/audio/T01.WAV"}))
+          "one the sync map pairs (however weakly) is told by its own warning"))))

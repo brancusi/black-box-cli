@@ -145,6 +145,21 @@ COMMIT;")
     (db/query (path index-path) "SELECT * FROM pairs WHERE recorder_rel IN (SELECT value FROM json_each(:rels));"
               {:rels (json/generate-string (distinct rels))})))
 
+(def min-confidence
+  "The least confidence a pair is trusted at (Black Box's advice: below it, list it, don't use it)."
+  0.5)
+
+(defn timecode?
+  "Whether Black Box matched `pair` by timecode (`timecode+waveform`, or `timecode` alone where the waveform couldn't
+  confirm it but the two devices' gap was known): its timecode is the evidence, whatever the waveform's score."
+  [{:keys [method]}]
+  (str/starts-with? (str method) "timecode"))
+
+(defn trusted?
+  "Whether `pair` is sure enough to use: matched by timecode, or at min-confidence or above."
+  [pair]
+  (or (timecode? pair) (>= (or (:confidence pair) 0) min-confidence)))
+
 (defn recorder-time
   "The recorder's time for camera time `t`, by `pair`."
   [{:keys [offset_s drift_ppm o0]} t]

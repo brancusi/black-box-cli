@@ -110,7 +110,8 @@
              :let [a (sync/camera-time p start)
                    b (sync/camera-time p end)
                    proxy (archive/proxy-of meta (:camera_rel p))]
-             :when (and proxy (>= a (- (:o0 p) tolerance)) (<= b (+ (:o1 p) tolerance)) (>= a 0.0) (has-video proxy))]
+             ;; as sure as online needs to lay this recorder under that camera, or the clip would lose its sound
+             :when (and proxy (sync/trusted? p) (>= a (- (:o0 p) tolerance)) (<= b (+ (:o1 p) tolerance)) (>= a 0.0) (has-video proxy))]
          (assoc p :path proxy :start a :camera (last (str/split (:camera_rel p) #"/"))
                 :face (face-on-screen? index-path @person (:camera_rel p) a b)))))))
 

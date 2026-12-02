@@ -9,6 +9,7 @@
    [black-box-cli.cutlist :as cutlist]
    [black-box-cli.cuts :as cuts]
    [black-box-cli.db :as db]
+   [black-box-cli.probe :as probe]
    [black-box-cli.sync :as sync]
    [black-box-cli.heard :as heard]
    [black-box-cli.tc :as tc]
@@ -64,42 +65,119 @@
   [rel]
   (str (fs/file-name (fs/parent rel)) "/" (first (str/split (str (fs/file-name rel)) #"[_\-.]"))))
 
-(declare original)
+(declare original video?)
+
+(def ^:private slack
+  "Seconds a pair's overlap may fall short of a segment and still count as covering it: Black Box rounded overlaps to
+  a hundredth (103.1 for a file of 103.103 s) until 2026-12."
+  0.02)
+
+(def ^:private least-part
+  "Seconds of a segment a recorder must cover to be laid under it."
+  0.5)
+
+(defn- covered
+  "The part [a b] of segment `s` (its file's times) that `pair`'s overlap covers, or nil when it covers none of it."
+  [{:keys [start end]} {:keys [o0 o1]}]
+  (let [a (if (<= o0 (+ start slack)) start (max start o0))
+        b (if (>= o1 (- end slack)) end (min end o1))]
+    (when (> b a) [a b])))
+
+(defn- tc-seconds
+  "Where a camera file starts, in seconds since midnight, by its timecode (frames over the exact rate), or nil."
+  [{:keys [timecode rate]}]
+  (when-let [r (some-> rate tc/parse-rate)]
+    (some-> timecode (tc/tc->frames r) (/ (tc/rate-value r)))))
+
+(defn- unpaired-by-timecode
+  "Recorders whose timecode says they ran through segment `s` of a camera that has timecode, but that the sync map
+  doesn't pair with it at all: their names, at most three (Black Box's matching misses them; it's told to ask).
+  Timecode alone isn't enough to lay one in: two devices' clocks can be seconds apart."
+  [index-path s paired]
+  (when (probe/available? index-path)
+    (let [db (probe/path index-path)
+          cam (db/one db "SELECT timecode, rate FROM media WHERE rel = :rel;" {:rel (:rel s)})
+          t0 (some-> cam tc-seconds)
+          day (second (re-find #"^(.*?\d{4}/\d{2}/\d{2}/)" (str (:rel s))))]
+      (when (and t0 day)
+        (->> (db/query db (str "SELECT rel, name FROM media WHERE kind = 'audio' AND start_s IS NOT NULL "
+                               "AND substr(rel, 1, length(:day)) = :day AND start_s <= :a AND start_s + duration >= :b "
+                               "ORDER BY rel;")
+                       {:day day :a (+ t0 (:start s)) :b (+ t0 (:end s))})
+             (remove #(contains? paired (:rel %)))
+             (map :name)
+             (take 3)
+             seq)))))
 
 (defn synced-audio
   "The recorders heard with each segment (pre- and post-roll applied), by the sync map: [audio warnings]. Each is
-  {:clip (1-based) :recorder :rel :source_path :start :end :record_s (where the clip starts on the timeline)
-  :track (the recorder's place, 1 up: Resolve's script gives each a block of tracks from A2 as wide as its channels)}, recorder time = camera time + offset_s + drift (Black Box's formula, per
-  segment). Only pairs whose overlap covers the whole segment; ones under min-confidence are named in a warning."
+  {:clip (1-based) :recorder :rel :source_path :start :end :record_s (where it starts on the timeline) :into (seconds
+  into its clip) :track (the recorder's place, 1 up: Resolve's script gives each a block of tracks from A2 as wide as
+  its channels) :method}, recorder time = camera time + offset_s + drift (Black Box's formula, per segment).
+  A recorder is laid under the part of the segment its overlap covers (all of it, give or take `slack`; or the part
+  before it stopped or after it started, from each of its files in turn). Every recorder left out is named in a
+  warning: one not sure enough (sync/trusted?), one that heard too little of the clip, and one whose timecode says it
+  ran then though the sync map doesn't pair it."
   [index-path segments originals]
   (let [starts (reductions + 0.0 (map #(- (:end %) (:start %)) segments))
+        clip-of (fn [i s] (str "clip " (inc i) " (" (:source_name s) "): "))
         found (for [[i s record-s] (map vector (range) segments starts)
                     :when (and (:rel s) (:source_sha256 s))
                     p (sync/recorders-of index-path (:rel s) (:source_sha256 s))
-                    :when (and (<= (:o0 p) (+ (:start s) 1e-3)) (<= (- (:end s) 1e-3) (:o1 p)))]
-                [i s record-s p])
-        weak (filter (fn [[_ _ _ p]] (< (:confidence p) min-confidence)) found)
-        strong (remove (fn [[_ _ _ p]] (< (:confidence p) min-confidence)) found)
-        tracks (zipmap (sort (distinct (map (fn [[_ _ _ p]] (device (:recorder_rel p))) strong))) (iterate inc 1))
-        audio (vec (for [[i s record-s p] strong
+                    :let [part (covered s p)]
+                    :when part]
+                {:i i :s s :record-s record-s :p p :part part})
+        weak (remove (comp sync/trusted? :p) found)
+        sure (filter (comp sync/trusted? :p) found)
+        small (filter (fn [{[a b] :part :keys [s]}] (and (< (- b a) least-part) (< (- b a) (- (:end s) (:start s))))) sure)
+        strong (remove (set small) sure)
+        tracks (zipmap (sort (distinct (map #(device (:recorder_rel (:p %))) strong))) (iterate inc 1))
+        audio (vec (for [{:keys [i s record-s p] [a b] :part} strong
                          :let [t (db/one index-path (str "SELECT rel, source_path, start_tc, rate FROM transcripts "
                                                          "WHERE rel = :rel AND source_sha256 = :sha LIMIT 1;")
                                          {:rel (:recorder_rel p) :sha (:recorder_sha256 p)})
-                               in (sync/recorder-time p (:start s))]]
+                               in (sync/recorder-time p a)]]
                      (array-map :clip (inc i)
                                 :recorder (str (fs/file-name (:recorder_rel p)))
                                 :rel (:recorder_rel p)
                                 :source_path (original {:rel (:recorder_rel p) :source_path (:source_path t)} originals)
                                 :start (tc/round-to in 3)
-                                :end (tc/round-to (+ in (- (:end s) (:start s))) 3)
-                                :record_s (tc/round-to record-s 3)
+                                :end (tc/round-to (+ in (- b a)) 3)
+                                :record_s (tc/round-to (+ record-s (- a (:start s))) 3)
+                                :into (tc/round-to (- a (:start s)) 3)
+                                :part (or (> a (:start s)) (< b (:end s)))
                                 :track (tracks (device (:recorder_rel p)))
                                 :confidence (:confidence p)
+                                :method (:method p)
                                 :start_tc (:start_tc t)
                                 :rate (:rate t))))
-        warnings (vec (for [[i s _ p] weak]
-                        (str "clip " (inc i) " (" (:source_name s) "): " (fs/file-name (:recorder_rel p))
-                             " left out, a weak sync match (confidence " (:confidence p) ")")))]
+        ;; a device laid under only part of a clip, whichever of its files: say what's missing
+        gaps (for [[[i dev] xs] (group-by (fn [{:keys [i p]}] [i (device (:recorder_rel p))]) strong)
+                   :let [{:keys [s]} (first xs)
+                         spans (sort (map :part xs))
+                         have (reduce + 0.0 (map (fn [[a b]] (- b a)) spans))
+                         want (- (:end s) (:start s))]
+                   :when (> (- want have) slack)]
+               (str (clip-of i s) "recorder " dev " is laid under " (tc/hms have) " of its " (tc/hms want)
+                    " (" (str/join ", " (map (fn [[a b]] (str (tc/hms a) "-" (tc/hms b))) spans))
+                    "): it wasn't recording for the rest"))
+        paired (fn [s] (set (map :recorder_rel (sync/recorders-of index-path (:rel s) (:source_sha256 s)))))
+        unpaired (keep-indexed (fn [i s]
+                                 (when (and (:rel s) (video? s))
+                                   (when-let [names (unpaired-by-timecode index-path s (paired s))]
+                                     (str (clip-of i s) "by timecode, " (str/join ", " names) " may have been recording"
+                                          " then, but the sync map doesn't pair " (if (next names) "them" "it")
+                                          " with this clip: not laid in (ask Black Box to sync it)"))))
+                               segments)
+        warnings (vec (concat
+                       (for [{:keys [i s p]} weak]
+                         (str (clip-of i s) (fs/file-name (:recorder_rel p))
+                              " left out, a weak sync match (confidence " (:confidence p) ")"))
+                       (for [{:keys [i s p] [a b] :part} small]
+                         (str (clip-of i s) (fs/file-name (:recorder_rel p)) " left out: it heard only "
+                              (tc/round-to (- b a) 2) " s of the clip"))
+                       gaps
+                       unpaired))]
     [(vec (remove #(str/blank? (:source_path %)) audio)) warnings]))
 
 (defn original
@@ -165,13 +243,16 @@
                                 (array-map :source_path (:source_path a)
                                            :in_s (:start a) :out_s (:end a)
                                            :in_frame (f (:start a))
-                                         ;; as long as its clip in frames, so it ends where its clip ends
+                                           ;; as long as its clip in frames, so it ends where its clip ends; a part
+                                           ;; (the recorder started or stopped within the clip), as long as itself
                                            :out_frame (+ (f (:start a))
-                                                         (if-let [[ca cb] (get frames (dec (:clip a)))]
+                                                         (if-let [[ca cb] (when-not (:part a) (get frames (dec (:clip a))))]
                                                            (- cb ca)
                                                            (- (f (:end a)) (f (:start a)))))
                                            :record_frame (f (:record_s a))
-                                           :clip_frame (get records (dec (:clip a)) (f (:record_s a)))
+                                           :clip_frame (if-let [r (get records (dec (:clip a)))]
+                                                         (+ r (f (or (:into a) 0.0)))
+                                                         (f (:record_s a)))
                                            :track (:track a)
                                            :tc (:start_tc a)
                                            :tc_fps (tc/rate-value (or (tc/parse-rate (:rate a)) rate))))

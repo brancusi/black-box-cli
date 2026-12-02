@@ -17,8 +17,9 @@
    [clojure.string :as str]))
 
 (def min-confidence
-  "The least sync confidence a recorder's lines are trusted at, as `online` lays recorders under a clip."
-  0.5)
+  "The least sync confidence a recorder's lines are trusted at, as `online` lays recorders under a clip (a pair
+  matched by timecode is trusted at any: sync/trusted?)."
+  sync/min-confidence)
 
 (def ^:private slack
   "Seconds two lines may share before they count as the same moment."
@@ -131,7 +132,7 @@
   (surest sync, then most lines on the camera's time): [{:pair :lines}] with the lines on the camera's time."
   [path voices version t]
   (->> (sync/recorders-of path (:rel t) (:source_sha256 t))
-       (filter #(>= (or (:confidence %) 0) min-confidence))
+       (filter sync/trusted?)
        (keep (fn [p]
                (when-let [rt (db/one path (str "SELECT id, rel, version, json_sha256 FROM transcripts "
                                                "WHERE rel = :r AND source_sha256 = :s AND version = :v LIMIT 1;")
