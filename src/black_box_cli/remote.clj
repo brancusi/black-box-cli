@@ -96,9 +96,10 @@
 (defn fetch!
   "Asks Black Box for `clips` (a request recorded in the edit's `folder`, or the one it already recorded for the same
   clips, unless that failed or got only some of them) and waits until the request is over or `deadline` (ms since the epoch) passes, asking
-  again every `poll-ms` and telling `say` how it's going. With `notice` ({:id :title :last}), Black Box shows it: asking
-  (with a toast), then the request's progress. {:request :reused :state :pieces :over} or {:error}."
-  [env folder title clips {:keys [poll-ms deadline say notice]}]
+  again every `poll-ms` and telling `say` how it's going, and `on-status` (fn [request status]) each time it asks.
+  With `notice` ({:id :title :last}), Black Box shows it: asking (with a toast), then the request's progress.
+  {:request :reused :state :pieces :over} or {:error}."
+  [env folder title clips {:keys [poll-ms deadline say notice on-status]}]
   (let [prev (earlier folder clips)
         [prev-status _] (when prev (app/ask env ["remote" "status" (:request prev)]))
         ;; a request that ended with some parts failed (partial) is asked again: Black Box fetches only what's missing
@@ -120,6 +121,7 @@
         (loop [st (if reuse? prev-status made) said nil]
           (let [line (str "Black Box Source: " (:state st) ", " (progress (:pieces st)))]
             (when (and say (not= line said)) (say line))
+            (when on-status (on-status id st))
             (if (or (final-states (:state st)) (>= (+ (System/currentTimeMillis) poll-ms) deadline))
               {:request id :reused (boolean reuse?) :state (:state st) :pieces (vec (:pieces st))
                :over (boolean (final-states (:state st)))}

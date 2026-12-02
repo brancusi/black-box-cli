@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- `online --timeline` links as it goes: away from the NAS, each file's clips are linked in Resolve as soon as all its
+  parts are on the Mac, while the rest still come (it waited for every part before). Clips still proxies turn
+  Yellow in Resolve when it starts, and Green once they play the originals (only where the editor gave no colour).
+- Black Box's panel says why a request has the parts it has: this timeline's clips, and what other timelines use of
+  the same files; and how many clips play the originals already.
+
 ## 0.1.54 (2026-12-01)
 
 - The review page: a span dragged on the timeline stands out over the in and out too: its sound and lines are drawn

@@ -5,10 +5,14 @@ with Resolve's own Python and a plan (JSON) it wrote, twice.
   rate) and the frames each timeline item uses of it, in this timeline and in the project's other timelines (a clip
   linked to its original is the original everywhere it's used, so every part used must be there).
 
+  {"mode": "mark", "project": <id>, "clips": [<id>]}: colours each clip Yellow (still a proxy), in the Media Pool
+  and on the timeline, where it has no colour yet: a colour the editor chose is kept.
+
   {"mode": "link", "project": <id>, "timeline": <id>, "links": [{"clip": <id>, "path": <original>}]}: links each
   clip to its original (MediaPoolItem.LinkFullResolutionMedia, Resolve 20 and later; a sound-only clip by
   ReplaceClip): the clip, in every timeline, becomes the original at its path, its proxy kept as its proxy. Resolve
-  refuses while the original isn't on the Mac. Nothing else is changed; the project is saved.
+  refuses while the original isn't on the Mac. A linked clip turns Green where it was Yellow or had no colour.
+  Nothing else is changed; the project is saved.
 
     ResolvePython resolve_timeline.py plan.json
 
@@ -113,6 +117,48 @@ def linked_to(m, path):
     return bool(ok) and (m.GetClipProperty("File Path") or "") == path
 
 
+PROXY_COLOR, ONLINE_COLOR = "Yellow", "Green"
+
+
+def colour(things, to, over):
+    """Sets clip colour `to` on each Media Pool clip or timeline item whose colour is one of `over` ('' is none)."""
+    for x in things:
+        try:
+            if (x.GetClipColor() or "") in over:
+                x.SetClipColor(to)
+        except Exception:  # colour is a courtesy: never fail a link over it
+            pass
+
+
+def items_of(timeline, cids):
+    """The timeline's items whose Media Pool clip is one of cids."""
+    out = []
+    for _, it in items(timeline):
+        m = clip_of(it)
+        if m is not None and m.GetUniqueId() in cids:
+            out.append(it)
+    return out
+
+
+def mark(resolve, plan):
+    pm = resolve.GetProjectManager()
+    project = pm.GetCurrentProject()
+    if project is None or project.GetUniqueId() != plan["project"]:
+        raise Fail("other-project", f"the project {plan.get('project_name') or ''} isn't the one open in Resolve now: "
+                                    "open it, then run this again")
+    timeline = next((tl for tl in timelines(project) if tl.GetUniqueId() == plan["timeline"]), None)
+    cids = set(plan["clips"])
+    its = items_of(timeline, cids) if timeline is not None else []
+    pool = {}
+    for it in its:
+        m = clip_of(it)
+        pool[m.GetUniqueId()] = m
+    colour(pool.values(), PROXY_COLOR, ("",))
+    colour(its, PROXY_COLOR, ("",))
+    pm.SaveProject()
+    return {"marked": sorted(pool)}
+
+
 def link(resolve, plan):
     pm = resolve.GetProjectManager()
     project = pm.GetCurrentProject()
@@ -137,6 +183,9 @@ def link(resolve, plan):
             linked.append(cid)
         else:
             failed.append(cid)
+            continue
+        colour([m], ONLINE_COLOR, ("", PROXY_COLOR))
+    colour(items_of(timeline, set(linked) | set(already)), ONLINE_COLOR, ("", PROXY_COLOR))
     pm.SaveProject()
     return {"linked": linked, "already": already, "failed": failed, "not_found": [c for c in want if c not in seen]}
 
@@ -145,7 +194,8 @@ def main(plan_path):
     with open(plan_path, encoding="utf-8") as f:
         plan = json.load(f)
     resolve = connect()
-    return read(resolve) if plan.get("mode") == "read" else link(resolve, plan)
+    mode = plan.get("mode")
+    return read(resolve) if mode == "read" else mark(resolve, plan) if mode == "mark" else link(resolve, plan)
 
 
 if __name__ == "__main__":
