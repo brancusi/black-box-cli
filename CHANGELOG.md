@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.55 (2026-12-02)
 
 - `online --timeline` links as it goes: away from the NAS, each file's clips are linked in Resolve as soon as all its
   parts are on the Mac, while the rest still come (it waited for every part before). Clips still proxies turn
