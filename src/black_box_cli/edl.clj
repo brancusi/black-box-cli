@@ -658,6 +658,11 @@
          (cond-> [(str "The timeline \"" (:timeline res) "\" is open in Resolve, in the project \"" (:project res) "\"")]
            (= "append" (:method res))
            (conj (str (:edl_note res) ", so they were placed one after another instead (the same ins and outs)"))
+           (seq (:refused res))
+           (conj (str "Resolve turned down " (count (:refused res)) " clip" (when (next (:refused res)) "s") ", left off "
+                      "the timeline: " (str/join ", " (map #(str "clip " (:clip %) " (" (:file %) ")") (:refused res)))
+                      "; drag them in from the bin, and send the owner "
+                      (str/replace (str (out/home-path edl home)) #"\.edl$" "-steps.log") " (it says why)"))
            (:subtitles_note res)
            (conj (str (:subtitles_note res) ": the timeline was built without them; " (some-> srt fs/file-name)
                       " in the edit's folder has them (File → Import → Subtitle)"))

@@ -134,7 +134,51 @@ ours_asked = len(asked)
 rest = [{"path": p, "tc": "10:00:00:00", "fps": 25, "video": p.endswith(".MP4")} for p in [A, B, C, W]]
 xml = os.path.join(sys.argv[2], "online-x-probe.xml")
 found = rb.found_by_resolve(project, pool, ours, xml, rest, "probe")
-print(json.dumps({"in_our_bin": {p.split("/media/")[1]: i.bin for p, i in have.items()},
+
+
+class Clip:
+    def __init__(self, path, frames):
+        self.path, self.frames = path, frames
+
+    def GetClipProperty(self, key):
+        return {"File Path": self.path, "Frames": str(self.frames), "FPS": "23.976"}.get(key, "")
+
+
+class PlacingPool:
+    """Resolve's AppendToTimeline as it turns clips down: one ending past its last frame, or one at a frame another
+    clip already covers; without a recordFrame, after the last clip."""
+
+    def __init__(self):
+        self.track = []  # [record, end, path]
+
+    def AppendToTimeline(self, specs):
+        s = specs[0]
+        n = s["endFrame"] - s["startFrame"]
+        at = s.get("recordFrame", max([e for _, e, _ in self.track], default=1000))
+        if s["endFrame"] > s["mediaPoolItem"].frames or any(a < at + n and at < e for a, e, _ in self.track):
+            return []
+        self.track.append([at, at + n, os.path.basename(s["mediaPoolItem"].path)])
+        return [object()]
+
+
+class Line:
+    def GetStartFrame(self):
+        return 1000
+
+
+def clip(path, a, b, record):
+    return {"source_path": path, "in_frame": a, "out_frame": b, "record_frame": record}
+
+
+plan_clips = [clip(A, 0, 100, 0), clip(B, 50, 152, 100), clip(C, 0, 100, 150), clip("/nowhere/X.MP4", 0, 10, 250)]
+clip_have = {A: Clip(A, 500), B: Clip(B, 150), C: Clip(C, 500)}
+by_frame, appended = PlacingPool(), PlacingPool()
+placing = {"refused": rb.place_clips(by_frame, Line(), plan_clips, clip_have),
+           "track": by_frame.track,
+           "appended_refused": rb.place_clips(appended, Line(), plan_clips, clip_have, by_frame=False),
+           "appended": appended.track}
+
+print(json.dumps({"placing": placing, "in_our_bin": {p.split("/media/")[1]: i.bin for p, i in have.items()},
                   "asked_in_our_bin": ours_asked,
                   "by_resolve": {p.split("/media/")[1]: [i.bin, i.path] for p, i in found.items()},
                   "probe_deleted": len(pool.deleted),

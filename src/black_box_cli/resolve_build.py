@@ -259,6 +259,50 @@ def channels(item):
         return 1
 
 
+def frame_count(item):
+    """How many frames Resolve says a Media Pool clip has; 0 when it doesn't say."""
+    try:
+        return int(str(item.GetClipProperty("Frames") or "0").split()[0])
+    except (TypeError, ValueError):
+        return 0
+
+
+def place(media_pool, item, c, record=None):
+    """One clip from its in to its out (end exclusive), at timeline frame `record`, or after the last when None. When
+    Resolve turns it down and the out is past the clip's last frame as Resolve counts them (a file's length can run a
+    frame or two past its picture), once more ending there. Returns the out it went down with, or None."""
+    spec = {"mediaPoolItem": item, "startFrame": c["in_frame"], "endFrame": c["out_frame"]}
+    if record is not None:
+        spec["recordFrame"] = record
+    if any(media_pool.AppendToTimeline([spec]) or []):
+        return c["out_frame"]
+    n = frame_count(item)
+    if c["in_frame"] < n < c["out_frame"]:
+        spec["endFrame"] = n
+        if any(media_pool.AppendToTimeline([spec]) or []):
+            return n
+    return None
+
+
+def place_clips(media_pool, timeline, clips, have, by_frame=True):
+    """The plan's clips that are in the project (`have`), each at its own frame (`by_frame`) or one after another.
+    Returns those Resolve turned down, each {clip (1 up, as in the plan), file, in_frame, out_frame, record_frame,
+    frames, fps}, each also in the steps log: a clip turned down leaves its gap, the others keep their frames."""
+    start = timeline.GetStartFrame()
+    refused = []
+    for i, c in enumerate(clips, 1):
+        item = have.get(c["source_path"])
+        if item is None:
+            continue
+        if place(media_pool, item, c, start + c["record_frame"] if by_frame else None) is None:
+            r = {"clip": i, "file": os.path.basename(c["source_path"]), "in_frame": c["in_frame"],
+                 "out_frame": c["out_frame"], "record_frame": c["record_frame"], "frames": frame_count(item),
+                 "fps": str(item.GetClipProperty("FPS") or "")}
+            step("Resolve turned down " + json.dumps(r))
+            refused.append(r)
+    return refused
+
+
 def place_audio(media_pool, timeline, audio, have, at="record_frame"):
     """The recorders synced to the clips, one recorder (the plan's `track`, 1 up) to a block of mono tracks from A2,
     as wide as its channels, at its clip's place on the timeline (`at`: record_frame where the EDL put the clips,
@@ -465,37 +509,29 @@ def main(plan_path):
                 spoken_bin = spoken_item.GetName()
                 spoken_note = ("the words as spoken are in the Subtitles bin as " + spoken_item.GetName() +
                                ": drag them onto ST2 (As spoken, hidden) at the timeline's start")
-    start = timeline.GetStartFrame()
     step("placing the clips")
-    for c in plan["clips"]:
-        if c["source_path"] in have:
-            media_pool.AppendToTimeline([{"mediaPoolItem": have[c["source_path"]], "startFrame": c["in_frame"],
-                                          "endFrame": c["out_frame"], "recordFrame": start + c["record_frame"]}])
-    placed = timeline.GetItemListInTrack("video", 1) if timeline else []
-    placed = placed or []
-    ok = (timeline is not None and len(placed) == len([c for c in clips if c["video"]])
-          and all(file_path(t.GetMediaPoolItem()) == c["source_path"]
-                  for t, c in zip(placed, [c for c in clips if c["video"]])))
-    if not ok and method == "subtitles":
-        if timeline is not None:
-            media_pool.DeleteTimelines([timeline])  # this run's own, seconds old, and wrong
-        raise Fail("resolve-failed", f"Resolve placed {len(placed)} of {len([c for c in clips if c['video']])} "
-                                     f"clips on the timeline {name}; run it again with --no-subtitles")
+    refused = place_clips(media_pool, timeline, plan["clips"], have)
+    placed = timeline.GetItemListInTrack("video", 1) or []
+    video = [c for c in clips if c["video"]]
+    ok = len(placed) == len(video) and all(file_path(t.GetMediaPoolItem()) == c["source_path"]
+                                           for t, c in zip(placed, video))
     if not ok:
-        # Resolve didn't put every clip at its frame: put them down one after another instead. The timeline is this
-        # run's own, seconds old, and wrong; nothing else is ever deleted.
-        edl_note = f"Resolve placed {len(placed)} of {len([c for c in clips if c['video']])} clips at their frames"
-        if timeline is not None:
-            media_pool.DeleteTimelines([timeline])
+        # Resolve didn't put every clip at its frame: put them down one after another instead, without the subtitles
+        # (timed to the frames, they go first on an empty timeline, so they can't stay). The timeline is this run's
+        # own, seconds old, and wrong; nothing else is ever deleted.
+        edl_note = f"Resolve placed {len(placed)} of {len(video)} clips at their frames"
+        media_pool.DeleteTimelines([timeline])
         media_pool.SetCurrentFolder(ours)  # the timeline in the Black Box bin itself
         timeline = media_pool.CreateEmptyTimeline(name)
         media_pool.SetCurrentFolder(folder)
         if timeline is None:
             raise Fail("resolve-failed", f"Resolve couldn't create the timeline {name}")
         project.SetCurrentTimeline(timeline)
+        if method == "subtitles":
+            subtitles_placed, spoken_note, spoken_bin = 0, None, None
+            subtitles_note = "Resolve didn't place every clip at its frame after the subtitles"
         step("placing the clips one after another")
-        media_pool.AppendToTimeline([{"mediaPoolItem": have[c["source_path"]], "startFrame": c["in_frame"],
-                                      "endFrame": c["out_frame"]} for c in clips])
+        refused = place_clips(media_pool, timeline, plan["clips"], have, by_frame=False)
         method = "append"
     project.SetCurrentTimeline(timeline)
     step("placing the recorders")
@@ -508,7 +544,7 @@ def main(plan_path):
     step("done")
     db = pm.GetCurrentDatabase() or {}
     return {"project": project.GetName(), "created_project": created, "database": db.get("DbName"),
-            "timeline": timeline.GetName(), "method": method, "edl_note": edl_note,
+            "timeline": timeline.GetName(), "method": method, "edl_note": edl_note, "refused": refused,
             "clips": len(timeline.GetItemListInTrack("video", 1) or []) + len(
                 [c for c in clips if not c["video"]]),
             "imported": len(imported or []), "reused": len(paths) - len(new), "in_project": len(theirs),

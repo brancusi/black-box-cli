@@ -181,6 +181,15 @@
           {:keys [exit out err]} (process/sh "python3" "test/black_box_cli/resolve_build_check.py"
                                              "src/black_box_cli/resolve_build.py" dir)]
       (is (zero? exit) err)
+      (is (= {"refused" [{"clip" 3 "file" "C0003.MP4" "in_frame" 0 "out_frame" 100 "record_frame" 150 "frames" 500
+                          "fps" "23.976"}]
+              "track" [[1000 1100 "C0001.MP4"] [1100 1200 "C0002.MP4"]]
+              "appended_refused" []
+              "appended" [[1000 1100 "C0001.MP4"] [1100 1200 "C0002.MP4"] [1200 1300 "C0003.MP4"]]}
+             (get (json/parse-string out) "placing"))
+          (str "A clip ending past its last frame goes down ending there; one Resolve turns down at its frame is named "
+               "and leaves its gap, the others keep theirs; one after another, every clip goes down; a clip not in "
+               "the project is skipped"))
       (is (= {"in_our_bin" {"2026/09/16/audio/REC01.WAV" "an earlier cut"}
               "asked_in_our_bin" 1
               "by_resolve" {"2026/09/16/fx3/C0001.MP4" ["Editor media" "/Volumes/Video/media/2026/09/16/fx3/C0001.MP4"]
@@ -194,7 +203,7 @@
               "stand_ins" [nil nil "/Users/x/Dropbox/media_meta/proxies/media/2026/09/16/audio/REC01.WAV"
                            "/Volumes/Video/media/2026/09/16/audio/REC01.WAV"]
               "names" ["Credits - A, B (selects)" "a b c d e f g h i" "Kiln 2"]}
-             (json/parse-string out))
+             (dissoc (json/parse-string out) "placing"))
           (str "C0001 is taken by its path over another card's of the same name; C0003 Resolve matched by its name to "
                "another card's file: not taken, it's imported; the recorder in a bin's own bin is found; the editor's "
                "timeline is back on screen; a name Resolve would turn down (a colon in a title) is made one it takes")))))

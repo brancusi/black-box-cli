@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- `online` (and the review page's Import) no longer fails when Resolve turns down a clip with subtitles on ("Resolve
+  placed 14 of 17 clips… run it again with --no-subtitles", which an editor importing from the review page couldn't
+  do). The clips go down one after another instead, as without subtitles, and the subtitles are left for File →
+  Import → Subtitle (the .srt is in the edit's folder).
+- A clip ending a frame or two past the last frame Resolve counts in its file goes down ending there.
+- A clip Resolve still turns down is named ("clip 5 (C0001.MP4)"), and the steps log beside the plan says its frames
+  and the file's, to find out why.
+
 ## 0.1.56 (2026-12-02)
 
 - Recorders are no longer dropped without a word when an edit is onlined (`online`, `online --proxies`, the review
