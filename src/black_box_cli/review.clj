@@ -233,6 +233,7 @@
           opts {:pre (str (or pre resolve/default-handle)) :post (str (or post resolve/default-handle))
                 :proxies proxies?
                 :into (or place "auto") :no-audio (false? audio) :no-render true :transcripts (:transcripts doc)
+                :no-subtitles (= "off" subtitles)
                 ;; the page's choice, else the review's (a review made before there was one: English)
                 :subtitles-in (or (#{"en" "spoken"} subtitles) (:subtitles_in doc) "en")}
           [m help] (binding [*in* (java.io.BufferedReader. (java.io.StringReader. text))]

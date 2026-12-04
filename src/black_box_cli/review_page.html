@@ -496,7 +496,7 @@ header.top .langs button { padding: 0 10px; }
   </div>
   <div class="fgroup">
     <span class="flabel">Subtitles</span>
-    <div class="segc" data-for="subs"><button data-v="en" class="on" title="What's said, a line said in another language as its English">English</button><button data-v="spoken" title="What's said, as it was said">As spoken</button></div>
+    <div class="segc" data-for="subs"><button data-v="en" class="on" title="What's said, a line said in another language as its English">English</button><button data-v="spoken" title="What's said, as it was said">As spoken</button><button data-v="off" title="No subtitle track">Off</button></div>
     <input type="hidden" id="subs" value="en">
   </div>
   </div>
@@ -2234,7 +2234,9 @@ header.top .langs button { padding: 0 10px; }
       }
       var r = res.resolve || {};
       // short: what happened, and how many; the timeline's and project's names are in Resolve, the warnings on hover
-      var warns = Array.isArray(res.warnings) && res.warnings.length ? res.warnings : [];
+      var warns = Array.isArray(res.warnings) && res.warnings.length ? res.warnings.slice() : [];
+      // what Resolve did otherwise (clips placed one after another, subtitles left off, clips it turned down)
+      (res.help || []).forEach(function (h) { if (/^Resolve /.test(h)) warns.push(h); });
       // the words as said, for the track above the subtitles: Resolve's scripting can't put them there, the editor drags them
       var spoken = r.as_spoken && r.as_spoken.indexOf("in the Subtitles bin as ") === 0 ? r.as_spoken.slice(24).split(":")[0] : null;
       toast(res.media === "proxies" ? "✓ Imported the proxies into Resolve" : "✓ Imported into Resolve", r.clips + " clip" + (r.clips == 1 ? "" : "s") + (warns.length ? " · " + warns.length + " warning" + (warns.length > 1 ? "s" : "") + " (hover to read)" : "") +

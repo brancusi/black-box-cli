@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- The review page: Subtitles has Off beside English and As spoken, to import without a subtitle track.
+- The review page's Import says what Resolve did besides the clips (clips placed one after another, subtitles left
+  off, a clip it turned down) among the warnings to hover over.
+
 ## 0.1.57 (2026-12-04)
 
 - `online` (and the review page's Import) no longer fails when Resolve turns down a clip with subtitles on ("Resolve

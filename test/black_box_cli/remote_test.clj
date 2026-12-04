@@ -169,7 +169,14 @@
       (is (= "originals" (:media r)))
       (is (str/includes? (str (:remote r)) "1 of 1 file"))
       (is (some #(str/includes? % "remote request") calls))
-      (is (= [(str "/VideoSource/" rel)] (map :source_path (:clips plan)))))))
+      (is (= [(str "/VideoSource/" rel)] (map :source_path (:clips plan))))))
+  (testing "Subtitles: on unless the page says off"
+    (let [[on] (review-import {:clips [{:n 1}] :subtitles "en"})
+          [r _ off] (review-import {:clips [{:n 1}] :subtitles "off"})]
+      (is (not= "none (--no-subtitles)" (:subtitles on)))
+      (is (nil? (:error r)) (pr-str r))
+      (is (nil? (:subtitles off)))
+      (is (= "none (--no-subtitles)" (:subtitles r))))))
 
 (deftest online-from-the-proxies
   (let [{:keys [app dir]} (fake-black-box {})
