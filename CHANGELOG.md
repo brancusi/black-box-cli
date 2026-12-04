@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.58 (2026-12-04)
 
 - The review page: Subtitles has Off beside English and As spoken, to import without a subtitle track.
 - The review page's Import says what Resolve did besides the clips (clips placed one after another, subtitles left
