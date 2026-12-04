@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.57 (2026-12-04)
 
 - `online` (and the review page's Import) no longer fails when Resolve turns down a clip with subtitles on ("Resolve
   placed 14 of 17 clips… run it again with --no-subtitles", which an editor importing from the review page couldn't
