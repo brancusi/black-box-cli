@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.59 (2026-12-13)
 
 - `online` (and the review page's Import) gives Resolve each original at `/VideoSource`, which Black Box points at
   the NAS on every Mac, at the office too. It used the path a transcript recorded, which for most clips is the
