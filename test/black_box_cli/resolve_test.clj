@@ -203,10 +203,17 @@
               "stand_ins" [nil nil "/Users/x/Dropbox/media_meta/proxies/media/2026/09/16/audio/REC01.WAV"
                            "/Volumes/Video/media/2026/09/16/audio/REC01.WAV"]
               "names" ["Credits - A, B (selects)" "a b c d e f g h i" "Kiln 2"]}
-             (dissoc (json/parse-string out) "placing"))
+             (dissoc (json/parse-string out) "placing" "relinked"))
           (str "C0001 is taken by its path over another card's of the same name; C0003 Resolve matched by its name to "
                "another card's file: not taken, it's imported; the recorder in a bin's own bin is found; the editor's "
-               "timeline is back on screen; a name Resolve would turn down (a colon in a title) is made one it takes")))))
+               "timeline is back on screen; a name Resolve would turn down (a colon in a title) is made one it takes"))
+      (is (= {"moved" 2
+              "paths" ["/VideoSource/media/2026/05/08/fx3/A.MP4" "/remote/media/2026/05/08/fx3/B.MP4"
+                       "/VideoSource/media/2026/05/09/fx3/C.MP4"]
+              "none_without_a_rule" 0}
+             (get (json/parse-string out) "relinked"))
+          (str "at the office, a partial original moves to the NAS's file once it's there, one not there yet stays; "
+               "a clip whose older NAS is gone moves too; away from the office (no rule) nothing moves")))))
 
 (deftest a-recorder-is-never-left-out-without-a-word
   (let [covered @#'resolve/covered]

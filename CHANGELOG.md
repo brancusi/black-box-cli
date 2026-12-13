@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- `online` (and the review page's Import) gives Resolve each original at `/VideoSource`, which Black Box points at
+  the NAS on every Mac, at the office too. It used the path a transcript recorded, which for most clips is the
+  previous NAS's, so imports failed with "none of the originals is on this Mac" after
+  the move to the new NAS.
+- At the office, a clip not on the NAS yet (a month still arriving from Dropbox) stops the import before Resolve,
+  naming it (`not-on-nas`). The review page then offers **Get them from Black Box Source**: only the parts those
+  clips need are fetched to this Mac, and Resolve is given them there. Or **Import without them**. On the command
+  line: `--fetch-missing`, or `--no-fetch`.
+- Once the NAS has such a file, the next import moves the Black Box bin's clips from the fetched copy to it, and a
+  clip an earlier import took from the previous NAS's path to the new NAS's file. The review page says how many moved.
+- At the office, a recorder not on the NAS yet is laid in from its exact copy in media_meta, with a warning.
+
 ## 0.1.58 (2026-12-04)
 
 - The review page: Subtitles has Off beside English and As spoken, to import without a subtitle track.

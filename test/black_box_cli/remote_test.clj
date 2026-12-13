@@ -112,13 +112,14 @@
             (is (= 0 (:exit again)))
             (is (str/includes? (:remote again) "(request r1, asked for before)"))
             (is (= 1 (count (filter #(str/includes? % "remote request") (calls dir)))))))
-        (testing "--no-fetch, or --originals: Black Box Source isn't asked"
-          (let [n (count (calls dir))]
+        (testing "--no-fetch, or --originals: Black Box Source isn't asked (Black Box may be, where /VideoSource is)"
+          (let [asked #(count (filter (fn [c] (str/includes? c "remote request")) (calls dir)))
+                n (asked)]
             (Thread/sleep 1100)
             (is (not (contains? (run "" "online" id "--no-fetch") :remote)))
             (Thread/sleep 1100)
             (is (not (contains? (run "" "online" id "--originals" "/nowhere/MMM") :remote)))
-            (is (= n (count (calls dir))))))
+            (is (= n (asked)))))
         (testing "fetched, but /VideoSource not switched yet (Resolve open): say so, build nothing"
           (put "roots" (roots "/Volumes/NAS/MMM"))
           (Thread/sleep 1100)
@@ -220,3 +221,53 @@
       (is (= [rel] (distinct (map :rel (:clips asked)))) "only the camera is asked for")
       (is (= [(str "/VideoSource/" rel) wav] (mapv :source_path (:clips plan))))
       (is (= [wav] (distinct (map :source_path (:audio plan))))))))
+
+(deftest at-the-office-a-clip-not-on-the-nas-yet
+  (testing "Resolve is given /VideoSource (not the transcript's older NAS path); a clip not on the NAS stops it unless
+            --fetch-missing (only that clip from Black Box Source, given to Resolve in the remote folder) or --no-fetch"
+    (let [{:keys [app dir put]} (fake-black-box {})
+          nas (str (fs/create-temp-dir {:prefix "bbcli-nas-"}))
+          remote-folder (str (fs/create-temp-dir {:prefix "bbcli-remote-"}))
+          _ (put "roots" (json/generate-string {:roots {"/VideoSource" "/Volumes/NAS" "/AssetSource" "/Volumes/NAS"}
+                                                :asset_source {:mode "auto" :wants "office" :state "ok"}}))
+          _ (put "overview" (json/generate-string {:connected true :folder remote-folder :hub "https://hub.example.com" :requests []}))
+          local (str (fs/create-temp-dir {:prefix "bbcli-local-"}))
+          home (str (fs/create-temp-dir {:prefix "bbcli-home-"}))
+          python (fake-python)
+          plan #(json/parse-string (slurp (str (fs/path (fs/parent python) "plan.json"))) true)
+          run (fn [stdin & args]
+                (let [res (s/cli* {:home home :stdin stdin
+                                   :env {"BLACKBOX_RESOLVE_PYTHON" python "BLACKBOX_APP" app "PATH" ""
+                                         "BLACKBOX_REMOTE_POLL_S" "0.02" "BLACKBOX_ORIGINALS" nas}}
+                                  (concat ["--meta" s/fixture-meta "--local" local "--format" "edn"] args))]
+                  (assoc (read-string (:out res)) :exit (:exit res))))
+          asked #(count (filter (fn [c] (str/includes? c "remote request")) (calls dir)))
+          cut "title: Kiln\nC5274.MP4 0:10-0:12\n"]
+      (run "" "index")
+      (testing "not on the NAS: stopped before Resolve, naming the file, nothing asked"
+        (let [out (run cut "online" "-")]
+          (is (= [1 "not-on-nas"] [(:exit out) (get-in out [:error :code])]) (pr-str out))
+          (is (str/includes? (get-in out [:error :message]) "C5274.MP4"))
+          (is (some #(str/includes? % "--fetch-missing") (:help out)))
+          (is (zero? (asked)))))
+      (testing "--dry-run says so"
+        (is (= "1 file not on the NAS yet: --fetch-missing gets them from Black Box Source"
+               (:remote (run cut "online" "-" "--dry-run")))))
+      (testing "--fetch-missing: only that clip asked for, then Resolve is given it in the remote folder"
+        (fs/create-dirs (fs/parent (fs/path remote-folder rel)))
+        (spit (str (fs/path remote-folder rel)) "partial, invented")
+        (let [out (run cut "online" "-" "--fetch-missing")
+              p (plan)]
+          (is (= 0 (:exit out)) (pr-str out))
+          (is (= 1 (asked)))
+          (is (= [(str (fs/path remote-folder rel))] (distinct (map :source_path (:clips p)))))
+          (is (= {:to nas :from remote-folder} (:relink p)) "a later online moves it to the NAS's file")))
+      (testing "on the NAS: Resolve is given it there, nothing asked"
+        (fs/create-dirs (fs/parent (fs/path nas rel)))
+        (spit (str (fs/path nas rel)) "original, invented")
+        (Thread/sleep 1100)
+        (let [out (run cut "online" "-")]
+          (is (= 0 (:exit out)) (pr-str out))
+          (is (= 1 (asked)))
+          (is (= [(str (fs/path nas rel))] (distinct (map :source_path (:clips (plan))))))
+          (is (= 0 (get-in out [:resolve :moved_to_nas])) "the stand-in Resolve moved none"))))))

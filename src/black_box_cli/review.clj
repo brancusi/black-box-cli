@@ -208,9 +208,11 @@
 (defn import!
   "The page's Import: the chosen clips ([{:n :start :end}], trimmed or not) of review `doc` as a cut list, handed to
   `online`. Away from the NAS it imports the proxies (`online --proxies`, at once), or with `fetch` the originals
-  from Black Box Source (minutes; `:say` in ctx hears how it's going). Its output as data, with `:media`
-  (\"originals\" or \"proxies\"), or {:error {:code :message} :help}."
-  [ctx doc {:keys [clips pre post audio subtitles fetch] place :into}]
+  from Black Box Source (minutes; `:say` in ctx hears how it's going). At the office, originals not on the NAS yet
+  stop it (`not-on-nas`) unless `missing` says what to do: \"fetch\" (from Black Box Source, only what's needed) or
+  \"skip\" (without them). Its output as data, with `:media` (\"originals\" or \"proxies\"), or
+  {:error {:code :message} :help}."
+  [ctx doc {:keys [clips pre post audio subtitles fetch missing] place :into}]
   (try
     (let [by (into {} (map (juxt :n identity) (:clips doc)))
           index-path (:index (index/paths ctx))
@@ -232,6 +234,7 @@
           proxies? (and (not (true? fetch)) (:remote? (remote/where (:env ctx))))
           opts {:pre (str (or pre resolve/default-handle)) :post (str (or post resolve/default-handle))
                 :proxies proxies?
+                :fetch-missing (= "fetch" missing) :no-fetch (= "skip" missing)
                 :into (or place "auto") :no-audio (false? audio) :no-render true :transcripts (:transcripts doc)
                 :no-subtitles (= "off" subtitles)
                 ;; the page's choice, else the review's (a review made before there was one: English)

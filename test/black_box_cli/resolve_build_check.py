@@ -25,6 +25,10 @@ class Item:
         asked.append(self.path)
         return self.path if key == "File Path" else ""
 
+    def ReplaceClip(self, path):
+        self.path = path
+        return True
+
 
 class Folder:
     def __init__(self, name, items=(), subs=()):
@@ -178,7 +182,20 @@ placing = {"refused": rb.place_clips(by_frame, Line(), plan_clips, clip_have),
            "appended_refused": rb.place_clips(appended, Line(), plan_clips, clip_have, by_frame=False),
            "appended": appended.track}
 
-print(json.dumps({"placing": placing, "in_our_bin": {p.split("/media/")[1]: i.bin for p, i in have.items()},
+# At the office: a partial original from Black Box Source (the NAS has it now), one the NAS still hasn't, and a clip
+# this cut uses from an older NAS that's gone (the NAS has it): the first and last move to /VideoSource's file.
+TO, FROM = os.path.join(sys.argv[2], "VideoSource"), os.path.join(sys.argv[2], "remote")
+for f in ["media/2026/05/08/fx3/A.MP4", "media/2026/05/09/fx3/C.MP4"]:
+    os.makedirs(os.path.dirname(os.path.join(TO, f)), exist_ok=True)
+    open(os.path.join(TO, f), "w").close()
+cut = Folder("a cut", [FROM + "/media/2026/05/08/fx3/A.MP4", FROM + "/media/2026/05/08/fx3/B.MP4",
+                       "/nowhere/old NAS/media/2026/05/09/fx3/C.MP4"])
+moved = rb.relink(Folder("Black Box", subs=[cut]), {TO + "/media/2026/05/09/fx3/C.MP4": cut.items[2]},
+                  {"to": TO, "from": FROM})
+relinked = {"moved": moved, "paths": [i.path.replace(sys.argv[2], "") for i in cut.items],
+            "none_without_a_rule": rb.relink(Folder("Black Box"), {}, None)}
+
+print(json.dumps({"relinked": relinked, "placing": placing, "in_our_bin": {p.split("/media/")[1]: i.bin for p, i in have.items()},
                   "asked_in_our_bin": ours_asked,
                   "by_resolve": {p.split("/media/")[1]: [i.bin, i.path] for p, i in found.items()},
                   "probe_deleted": len(pool.deleted),

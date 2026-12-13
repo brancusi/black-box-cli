@@ -161,6 +161,7 @@
                 {:flag "--timeline" :doc "instead of an edit: online the timeline open in Resolve, built from proxies, in place (away from the NAS its parts come from Black Box Source first; then each proxy clip is linked to its original)"}
                 {:flag "--proxies" :doc "build the timeline from the proxies, at once: nothing fetched (away from the NAS, for a rough cut; its originals come later)"}
                 {:flag "--no-fetch" :doc "away from the NAS: don't ask Black Box Source for the clips (only those already on this Mac are used)"}
+                {:flag "--fetch-missing" :doc "at the office: clips not on the NAS yet come from Black Box Source (only the parts the edit needs, kept on this Mac; a later online moves them to the NAS's file once it's there)"}
                 {:flag "--timeout" :value "minutes" :parse :int :default 60 :doc "away from the NAS: how long to wait for the clips (default 60)"}
                 {:flag "--no-proxies" :doc "don't link the proxies to the originals"}
                 {:flag "--no-audio" :doc "don't lay in the recorders synced with each clip (A2 up)"}

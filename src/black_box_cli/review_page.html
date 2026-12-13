@@ -241,6 +241,10 @@ footer.bar .count { font-weight: 600; min-width: 16ch; white-space: nowrap; }
 .devmark { position: fixed; left: 0; bottom: 0; z-index: 40; padding: 2px 8px; background: #c2410c; color: #fff; font: 700 10px/16px var(--font-mono); letter-spacing: .1em; pointer-events: none; }
 .toast b { font-weight: 600; }
 .toast span { opacity: .75; font-size: 12px; }
+.toast .acts { display: flex; gap: 8px; margin-top: 8px; }
+.toast .acts:empty { display: none; }
+.toast .acts button { font: inherit; font-size: 12px; padding: 5px 10px; border: 1px solid currentColor; background: none; color: inherit; cursor: pointer; }
+.toast .acts button.main { background: var(--mustard); border-color: var(--mustard); color: var(--ink); }
 
 /* an open clip */
 .detail { position: fixed; top: var(--top, 0px); left: 0; right: 0; bottom: var(--foot, 0px); z-index: 10; background: var(--ground); display: none; }
@@ -566,7 +570,7 @@ header.top .langs button { padding: 0 10px; }
   </div>
 </div>
 <div class="stills" id="stills"></div>
-<div class="toast" id="toast"><b></b><span></span><button class="x" id="toast-x" title="Close">×</button></div>
+<div class="toast" id="toast"><b></b><span></span><div class="acts"></div><button class="x" id="toast-x" title="Close">×</button></div>
 <div class="ctx" id="ctx" hidden></div>
 <div class="help" id="help">
   <div class="box">
@@ -2199,22 +2203,35 @@ header.top .langs button { padding: 0 10px; }
   $("toast-x").addEventListener("click", function () { clearTimeout(toastTimer); $("toast").classList.remove("show"); });
   function toast(title, detail, kind, ms) {
     var t = $("toast"); t.querySelector("b").textContent = title; t.querySelector("span").textContent = detail || ""; t.title = "";
+    t.querySelector(".acts").textContent = "";
     t.className = "toast show" + (kind ? " " + kind : ""); clearTimeout(toastTimer);
     if (ms) toastTimer = setTimeout(function () { t.classList.remove("show"); }, ms);
   }
-  $("toast").addEventListener("click", function () { this.classList.remove("show"); });
+  $("toast").addEventListener("click", function (e) { if (!e.target.closest(".acts")) this.classList.remove("show"); });
+  // buttons under the toast's words: [[label, fn, main?]]; the toast stays until one is pressed or it's closed
+  function toastActions(list) {
+    var box = $("toast").querySelector(".acts"); clearTimeout(toastTimer);
+    list.forEach(function (a) {
+      var b = document.createElement("button"); b.textContent = a[0]; if (a[2]) b.className = "main";
+      b.addEventListener("click", function () { $("toast").classList.remove("show"); a[1](); });
+      box.appendChild(b);
+    });
+  }
   $("go").addEventListener("click", function () { doImport(); });
   function importKey() {
     if (!queue.length) toast("Nothing to import", "Press a on a clip first.", "err", 3000);
     else if (!SERVER) toast("Can't import from a file", "Ask your agent to open the review (blackbox review open " + D.id + ").", "err", 6000);
     else if (!busy) doImport();
   }
-  function doImport() {
+  // `missing`: at the office, what to do with originals not on the NAS yet: "fetch" (Black Box Source) or "skip"
+  function doImport(missing) {
     var clips = queue.map(function (x) { var c = clipBy[x.n], o = { n: x.n, start: x.start, end: x.end }; if (c.extra) o.rel = c.rel; return o; });
     busy = true; count(); // the toast says how it's going: nothing in the bar changes size, so the player stays put
-    var fromSource = fetching(), n = clips.length + " subclip" + (clips.length > 1 ? "s" : ""), rec = $("audio").checked ? ", with the synced recorders" : "";
-    var head = fromSource ? "Fetching the originals of " + n + " from Black Box Source…" : "Importing " + n + " into Resolve…";
-    var first = fromSource ? "Then they go into Resolve" + rec + ". This takes a minute or more: keep this page open."
+    var fromSource = fetching() || missing === "fetch", n = clips.length + " subclip" + (clips.length > 1 ? "s" : ""), rec = $("audio").checked ? ", with the synced recorders" : "";
+    var head = missing === "fetch" ? "Fetching what isn't on the NAS yet from Black Box Source…"
+             : fromSource ? "Fetching the originals of " + n + " from Black Box Source…" : "Importing " + n + " into Resolve…";
+    var first = missing === "fetch" ? "Only the parts these clips need. Then all " + n + " go into Resolve" + rec + ". Keep this page open."
+              : fromSource ? "Then they go into Resolve" + rec + ". This takes a minute or more: keep this page open."
               : REMOTE ? "From the proxies" + rec + " (away from the NAS: the originals come later). Resolve may start first."
               : "From the camera originals" + rec + ". Resolve may start first.";
     toast(head, first);
@@ -2226,9 +2243,17 @@ header.top .langs button { padding: 0 10px; }
     }, 3000) : null;
     fetch("api/import?t=" + encodeURIComponent(TOKEN), {
       method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ clips: clips, pre: +$("pre").value, post: +$("post").value, into: $("into").value, audio: $("audio").checked, subtitles: $("subs").value, fetch: fromSource })
+      body: JSON.stringify({ clips: clips, pre: +$("pre").value, post: +$("post").value, into: $("into").value, audio: $("audio").checked, subtitles: $("subs").value, fetch: fetching(), missing: missing || null })
     }).then(function (r) { return r.json(); }).then(function (res) {
       busy = false; count(); clearInterval(progress);
+      if (res.error && res.error.code === "not-on-nas") {
+        // the NAS is still filling up (a month arriving from Dropbox): offer Black Box Source for those clips
+        toast("Not on the NAS yet", res.error.message.replace(/^(\d+) of the edit's/, "$1 of these") +
+              ". Black Box Source can send just the parts these clips need (a minute or so); once the NAS has the files, the next import moves the clips to them.", "err");
+        toastActions([["Get them from Black Box Source", function () { doImport("fetch"); }, true],
+                      ["Import without them", function () { doImport("skip"); }]]);
+        return;
+      }
       if (res.error) {
         toast("Not imported", res.error.message + (res.help && res.help.length ? " — " + res.help[0] : ""), "err", 20000); return;
       }
@@ -2239,7 +2264,8 @@ header.top .langs button { padding: 0 10px; }
       (res.help || []).forEach(function (h) { if (/^Resolve /.test(h)) warns.push(h); });
       // the words as said, for the track above the subtitles: Resolve's scripting can't put them there, the editor drags them
       var spoken = r.as_spoken && r.as_spoken.indexOf("in the Subtitles bin as ") === 0 ? r.as_spoken.slice(24).split(":")[0] : null;
-      toast(res.media === "proxies" ? "✓ Imported the proxies into Resolve" : "✓ Imported into Resolve", r.clips + " clip" + (r.clips == 1 ? "" : "s") + (warns.length ? " · " + warns.length + " warning" + (warns.length > 1 ? "s" : "") + " (hover to read)" : "") +
+      toast(res.media === "proxies" ? "✓ Imported the proxies into Resolve" : "✓ Imported into Resolve", r.clips + " clip" + (r.clips == 1 ? "" : "s") +
+            (r.moved_to_nas ? " · " + r.moved_to_nas + " moved to the NAS's file" + (r.moved_to_nas > 1 ? "s" : "") + " (they've arrived)" : "") + (warns.length ? " · " + warns.length + " warning" + (warns.length > 1 ? "s" : "") + " (hover to read)" : "") +
             (spoken ? " · words as spoken: drag " + spoken + " from the Subtitles bin onto ST2 at the start" : ""),
             "ok", warns.length || spoken ? 20000 : 6000);
       if (warns.length) $("toast").title = warns.join("\n");

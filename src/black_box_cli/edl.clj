@@ -443,14 +443,9 @@
                        (str "Meanwhile, import " edl " in Resolve by hand (File → Import → Timeline)")]
     [(str "Import " edl " in Resolve by hand meanwhile (File → Import → Timeline)")]))
 
-(defn- fetch-originals!
-  "Away from the NAS: asks Black Box Source, through Black Box, for the `wanted` clips of edit `id` and waits until
-  they're on this Mac (`--timeout` minutes), or stops `online` with what to do. {:request :line}."
-  [{:keys [env opts say] :as ctx} here folder id title wanted]
-  (when-not (:connected here)
-    (out/fail! "not_connected" (str "this Mac is away from the NAS (/VideoSource is " (:folder here)
-                                    ") and isn't connected to Black Box Source, which sends the originals")
-               {:help (remote/help-for "not_connected")}))
+(defn- fetch-originals*
+  "fetch-originals!, once this Mac is known to be connected."
+  [{:keys [env opts say] :as ctx} here folder id title wanted office?]
   (let [poll-ms (long (* 1000 (or (some-> (get env "BLACKBOX_REMOTE_POLL_S") parse-double) 10.0)))
         ;; the flag's default; the review page's Import calls online without flags
         minutes (or (:timeout opts) 60)
@@ -475,8 +470,8 @@
                  {:help [(str "Run `BlackBox --cli remote status " (:request r) "` to see why")
                          (str "Run `blackbox online " id "` again to ask again, or with --no-fetch to build it without them")]}))
     (remote/notice! env (when n (assoc n :step "importing" :request (:request r) :detail "Importing the originals into Resolve")))
-    (let [now (remote/where env)]
-      (when-not (:switched? now)
+    (let [now (when-not office? (remote/where env))]
+      (when-not (or office? (:switched? now))
         (out/fail! "video-source-not-switched"
                    (str "the originals are on this Mac, but /VideoSource still points at " (:video-source now)
                         "; Black Box switches it to " (:folder here) " only while Resolve is closed")
@@ -488,6 +483,22 @@
                 (when-not (:reused r) (str " in " (quot took 60) "m " (mod took 60) "s"))
                 (when (seq failed)
                   (str "; " (count failed) " didn't come: " (str/join ", " (map #(fs/file-name (str (:rel %))) failed)))))}))
+
+(defn- fetch-originals!
+  "Asks Black Box Source, through Black Box, for the `wanted` clips of edit `id` and waits until they're on this Mac
+  (`--timeout` minutes), or stops `online` with what to do. {:request :line}. Away from the NAS they come where
+  /VideoSource points; at the office (`office?`: clips not on the NAS yet, --fetch-missing) to the remote folder,
+  where Resolve is given them by that path."
+  ([ctx here folder id title wanted] (fetch-originals! ctx here folder id title wanted false))
+  ([ctx here folder id title wanted office?]
+   (when-not (:connected here)
+     (out/fail! "not_connected" (if office?
+                                  (str (count (distinct (map :rel wanted))) " of the edit's originals aren't on the NAS yet, and this Mac"
+                                       " isn't connected to Black Box Source, which would send them")
+                                  (str "this Mac is away from the NAS (/VideoSource is " (:folder here)
+                                       ") and isn't connected to Black Box Source, which sends the originals"))
+                {:help (remote/help-for "not_connected")}))
+   (fetch-originals* ctx here folder id title wanted office?)))
 
 (defn- edit-online-cmd
   [{:keys [home opts args] :as ctx}]
@@ -510,12 +521,29 @@
         ;; away from the NAS, Black Box Source sends the originals (partial: only what the edit needs) to where
         ;; /VideoSource then points, so Resolve is given them there, as the same project finds them on the NAS later
         ;; --proxies: nothing fetched, the proxies stand in for the originals (resolve/plan)
-        here (when-not (or (:originals opts) (:no-fetch opts) (:proxies opts)) (remote/where (:env ctx)))
+        ;; at the office too, the originals are given to Resolve at /VideoSource whenever Black Box points it (the NAS,
+        ;; the same path on every Mac), never at the path a transcript recorded (an older NAS's, for most)
+        here (when-not (or (:originals opts) (:proxies opts)) (remote/where (:env ctx)))
         originals (or (some-> (:originals opts) fs/expand-home str)
-                      (when (:remote? here) (originals/root (:env ctx))))
+                      (when here (originals/root (:env ctx))))
         ;; a recorder away from the NAS: /AssetSource, its whole WAV (media_meta's exact copy), never fetched
         asset (fn [s] (when (and (:remote? here) (not (resolve/video? s))) (remote/asset-path here (:rel s))))
         segments (mapv #(assoc % :original (or (asset %) (resolve/original % originals))) segments)
+        ;; at the office: the camera clips whose original isn't on the NAS yet (a month still arriving from Dropbox).
+        ;; Only asked whether it's there, never opened (as Resolve is given it).
+        office? (boolean (and here (not (:remote? here))))
+        absent (when office?
+                 (into [] (comp (filter resolve/video?) (remove #(fs/exists? (:original %))) (map :rel) (distinct)) segments))
+        _ (when (and (seq absent) (not (:fetch-missing opts)) (not (:no-fetch opts)) (not (:dry-run opts)))
+            (out/fail! "not-on-nas"
+                       (str (count absent) " of the edit's originals " (if (next absent) "aren't" "isn't") " on the NAS yet: "
+                            (str/join ", " (map #(str (fs/file-name %)) (take 5 absent)))
+                            (when (> (count absent) 5) (str " and " (- (count absent) 5) " more")))
+                       {:files absent
+                        :help [(str "Run it again with --fetch-missing: Black Box Source sends only the parts the edit needs"
+                                    " (the review page: Get them from Black Box Source); a later online moves them to the NAS's file")
+                               "Or with --no-fetch to build it without them (Media Offline, or the proxy with proxy mode on)"
+                               "If none of them is there, check the NAS is mounted (`BlackBox --cli nas check`)"]}))
         unplaced (keep-indexed (fn [i s] (when (str/blank? (:original s))
                                            (str "clip " (inc i) " (" (:source_name s) "): its transcript has no "
                                                 "source path, so Resolve can't find the original")))
@@ -543,12 +571,21 @@
                                 a))
                       audio)
                 (:remote? here) (mapv #(if-let [p (asset %)] (assoc % :source_path p) %) audio)
+                ;; at the office, a recorder not on the NAS yet: its exact copy in media_meta (never fetched)
+                office? (mapv (fn [a] (if-let [p (when-not (fs/exists? (:source_path a))
+                                                   (some->> (:rel a) (archive/proxy-of (:meta ctx))))]
+                                        (assoc a :source_path (str p) :copy true)
+                                        a))
+                              audio)
                 :else audio)
+        copies (when (some :copy audio)
+                 [(str (count (distinct (map :rel (filter :copy audio)))) " recorder file(s) aren't on the NAS yet:"
+                       " laid in from their exact copy in media_meta")])
         no-proxy (when (:proxies opts)
                    (keep-indexed (fn [i s] (when-not (:play_path s)
                                              (str "clip " (inc i) " (" (:source_name s) ") has no proxy on this Mac: it's left out")))
                                  segments))
-        warnings (-> (vec warnings) (into short) (into weak) (into no-proxy))
+        warnings (-> (vec warnings) (into short) (into weak) (into no-proxy) (into copies))
         rate (cuts/timeline-rate segments)
         said (when-not (:no-subtitles opts)
                (resolve/subtitles (index/require-index! ctx) (archive/version-of opts) segments rate subs-in))
@@ -562,7 +599,10 @@
                                            true (assoc :recorders (count (heard (inc i))))))
                                segments))
         length (tc/round-to (reduce + 0.0 (map cuts/length segments)) 3)
-        wanted (when (:remote? here) (not-empty (remote/clips (filter resolve/video? segments) [])))
+        wanted (when (and (:remote? here) (not (:no-fetch opts))) (not-empty (remote/clips (filter resolve/video? segments) [])))
+        ;; at the office with --fetch-missing: only the clips not on the NAS yet, to the remote folder
+        missing (when (and (seq absent) (:fetch-missing opts))
+                  (not-empty (remote/clips (filter (comp (set absent) :rel) segments) [])))
         head [:title title
               :clips (count segments)
               :length (tc/hms length)
@@ -592,17 +632,34 @@
                                                          (take-last 2 head))
                                  :else head))]
     (if (:dry-run opts)
-      [(apply array-map (concat (with-remote (when wanted
+      [(apply array-map (concat (with-remote (cond
+                                               wanted
                                                (let [files (count (distinct (map :rel wanted)))]
                                                  (str "away from the NAS: " files " file" (when (not= 1 files) "s")
                                                       (when (> (count wanted) files) (str " (" (count wanted) " parts)"))
                                                       " would come from Black Box Source to " (out/home-path (:folder here) home)
-                                                      (when-not (:connected here) " (but this Mac isn't connected to it)")))))
+                                                      (when-not (:connected here) " (but this Mac isn't connected to it)")))
+                                               (seq absent)
+                                               (str (count absent) " file" (when (next absent) "s") " not on the NAS yet"
+                                                    (cond
+                                                      (:fetch-missing opts) (str ": would come from Black Box Source to "
+                                                                                 (out/home-path (:folder here) home)
+                                                                                 (when-not (:connected here) " (but this Mac isn't connected to it)"))
+                                                      (:no-fetch opts) ": left out (--no-fetch)"
+                                                      :else ": --fetch-missing gets them from Black Box Source"))))
                                 [:written "nothing, and Resolve wasn't asked (--dry-run)" :cut rows]))
        ["Run the same without --dry-run to build the timeline in Resolve"]]
       (let [folder (or edit (first (make-edit! ctx cut "cut list" (not (:no-render opts)))))
             id (str (fs/file-name folder))
-            got (when wanted (fetch-originals! ctx here folder id title wanted))
+            got (cond wanted (fetch-originals! ctx here folder id title wanted)
+                      missing (fetch-originals! ctx here folder id title missing true))
+            ;; what came for clips not on the NAS: Resolve is given it in the remote folder (a later online, once the
+            ;; NAS has the file, moves those clips to it: resolve_build's relink)
+            segments (if missing
+                       (mapv (fn [s] (let [p (str (fs/path (:folder here) (:rel s)))]
+                                       (if (and (some #{(:rel s)} absent) (fs/exists? p)) (assoc s :original p) s)))
+                             segments)
+                       segments)
             stamp (cuts/stamp)
             [edl-text _] (cuts/cmx3600 segments title)
             edl (fs/path folder (str "online-" stamp ".edl"))
@@ -614,7 +671,10 @@
             the-plan (resolve/plan segments {:edl edl :title title :id id :into place :db (:db opts)
                                              :proxies (not (:no-proxies opts)) :stand-ins (:proxies opts)
                                              :originals originals :audio audio
-                                             :rate rate :subtitles srt :spoken spoken-srt})
+                                             :rate rate :subtitles srt :spoken spoken-srt
+                                             ;; at the office: clips an earlier online took from elsewhere (the remote
+                                             ;; folder, an older NAS) move to the original at /VideoSource once it's there
+                                             :relink (when office? {:to originals :from (:folder here)})})
             plan-path (fs/path folder (str "online-" stamp "-plan.json"))
             _ (cuts/write-new! plan-path (json/generate-string the-plan {:pretty true}))
             [res err] (resolve/build! (:env ctx) plan-path)
@@ -642,6 +702,9 @@
                                              :originals_in_project (or (:in_project res) 0)
                                              :missing (if (seq (:missing res)) (:missing res) "none")
                                              :proxies_linked (:proxies_linked res)
+                                             ;; clips an earlier online took from Black Box Source (not on the NAS
+                                             ;; then) or from an older NAS, now on the NAS's file
+                                             :moved_to_nas (or (:relinked res) 0)
                                              :audio_placed (str (:audio_placed res) " of " (:audio res))
                                              :subtitles_placed (or (:subtitles_placed res) 0)
                                              :as_spoken (cond

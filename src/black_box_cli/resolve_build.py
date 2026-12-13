@@ -161,6 +161,38 @@ def original_of(fp, paths, keys):
     return same[0] if len(same) == 1 else None
 
 
+def relink(ours, have, rule):
+    """At the office (`rule`: {to, from}), a clip in the Black Box bin moves to its original under `to` (/VideoSource)
+    once that's there: a partial original an earlier online took from Black Box Source (under `from`, the remote
+    folder) while the NAS didn't have the file yet, anywhere in the bin; and one this cut uses whose file is no longer
+    anywhere (an older NAS's path). Only asked whether a file is there, never opened. How many moved."""
+    to, frm = (rule or {}).get("to"), (rule or {}).get("from")
+    if not to:
+        return 0
+    moved, seen = 0, set()
+
+    def move(item, target):
+        nonlocal moved
+        if item.GetMediaId() in seen or not os.path.exists(target):
+            return
+        seen.add(item.GetMediaId())
+        if item.ReplaceClip(target):
+            moved += 1
+    for p, item in have.items():
+        fp = file_path(item)
+        if fp != p and p.startswith(to.rstrip("/") + "/") and (
+                (frm and fp.startswith(frm.rstrip("/") + "/")) or (fp and not os.path.exists(fp))):
+            move(item, p)
+    if frm:
+        prefix = frm.rstrip("/") + "/"
+        for f in walk(ours):
+            for item in f.GetClipList() or []:
+                fp = file_path(item)
+                if fp.startswith(prefix):
+                    move(item, to.rstrip("/") + "/" + fp[len(prefix):])
+    return moved
+
+
 def in_our_bin(ours, paths):
     """The originals an earlier cut brought into the Black Box bin: {path: item}. That bin only, never the whole
     project; a clip's path is asked only when its name is an original's."""
@@ -417,6 +449,11 @@ def main(plan_path):
     # come into this cut's bin.
     step("looking in the Black Box bin for originals an earlier cut brought in")
     have = in_our_bin(ours, paths)
+    if plan.get("relink"):
+        step("moving clips to the NAS's originals where they've arrived")
+        relinked = relink(ours, have, plan["relink"])
+    else:
+        relinked = 0
     mine = {item.GetMediaId() for item in have.values()}
     theirs = set()
     rest = [originals[p] for p in paths if p not in have]
@@ -549,7 +586,7 @@ def main(plan_path):
                 [c for c in clips if not c["video"]]),
             "imported": len(imported or []), "reused": len(paths) - len(new), "in_project": len(theirs),
             "missing": missing,
-            "proxies_linked": linked, "launched": launched, "resolve": resolve.GetVersionString(),
+            "proxies_linked": linked, "relinked": relinked, "launched": launched, "resolve": resolve.GetVersionString(),
             "audio": len(audio), "audio_placed": audio_placed,
             "subtitles_placed": subtitles_placed, "subtitles_note": subtitles_note,
             "spoken_note": spoken_note, "spoken_bin": spoken_bin}
