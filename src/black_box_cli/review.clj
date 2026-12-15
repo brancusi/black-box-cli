@@ -9,6 +9,7 @@
    [babashka.fs :as fs]
    [babashka.http-client :as hc]
    [babashka.process :as process]
+   [black-box-cli.activity :as activity]
    [black-box-cli.archive :as archive]
    [black-box-cli.around :as around]
    [black-box-cli.cuts :as cuts]
@@ -205,7 +206,7 @@
           (str (json/generate-string (assoc m :saved (str (java.time.Instant/now)))) "\n")
           :append true)))
 
-(defn import!
+(defn- import-selected!
   "The page's Import: the chosen clips ([{:n :start :end}], trimmed or not) of review `doc` as a cut list, handed to
   `online`. Away from the NAS it imports the proxies (`online --proxies`, at once), or with `fetch` the originals
   from Black Box Source (minutes; `:say` in ctx hears how it's going). At the office, originals not on the NAS yet
@@ -231,6 +232,7 @@
                           (seq (:note c)) (assoc :note (:note c)))))
           _ (when (empty? picked) (out/fail! "usage" "no clips were chosen" {:help ["Tick the clips to import"]}))
           text (json/generate-string {:title (str (:title doc) " (selects)") :clips picked})
+          _ (activity/step! ctx "source-links" {:count (count picked)})
           proxies? (and (not (true? fetch)) (:remote? (remote/checked-where (:env ctx))))
           opts {:pre (str (or pre resolve/default-handle)) :post (str (or post resolve/default-handle))
                 :proxies proxies?
@@ -246,6 +248,11 @@
       (if-let [{:keys [code message help]} (out/error-of e)]
         {:error {:code code :message message} :help (vec help)}
         (throw e)))))
+
+(defn import!
+  "One attempt from the review page, including the check before choosing proxies or originals."
+  [ctx doc body]
+  (activity/track ctx "review-import" #(import-selected! % doc body)))
 
 (defn- answer
   "What a command run for the page returns, as data: its output with its help, or {:error {:code :message} :help}."
@@ -356,6 +363,7 @@
          bin (launcher ctx)
          importing (atom 0)
          fetching (atom nil) ; how an import's fetch from Black Box Source is going, a line
+         previous-source (atom nil)
          handing (atom nil) ; the version handed over to
          handover! (fn [v]
                      (when (compare-and-set! handing nil v)
@@ -416,7 +424,14 @@
                        ;; away from the NAS (Black Box points /VideoSource at this Mac's remote folder), Import
                        ;; brings the proxies, or the originals from Black Box Source when asked
                        (and (= :get request-method) (= "/api/where" rest*))
-                       (let [h (remote/where (:env ctx))]
+                       (let [h (remote/where (:env ctx))
+                             status (cond (:problem h) "source-links" (:remote? h) "remote" h "office" :else "standalone")]
+                         (when (not= status @previous-source)
+                           (reset! previous-source status)
+                           (activity/track ctx "review-source"
+                                           (fn [run]
+                                             (activity/step! run status)
+                                             (when (:problem h) {:error {:code "source-links"}}))))
                          (json-ok {:remote (boolean (and (not (:problem h)) (:remote? h)))
                                    :connected (boolean (:connected h)) :problem (:problem h)}))
 
@@ -480,7 +495,7 @@
                        (and (= :post request-method) (= "/api/state" rest*))
                        (let [m (try (json/parse-string (slurp body) true) (catch Exception _ nil))]
                          (if (and (map? m) (< (count (json/generate-string m)) 1000000))
-                           (do (save-state! folder m) {:status 204})
+                           (activity/track ctx "review-save" (fn [_] (save-state! folder m) {:status 204}))
                            {:status 400 :body "a state is a JSON object"}))
 
                        (and (= :post request-method) (= "/api/import" rest*))
@@ -500,7 +515,7 @@
 
                        ;; stills from the originals (the mini renders them): a photo, or the frame under the playhead
                        (and (= :post request-method) (= "/api/still" rest*))
-                       (json-ok (pull-still! ctx (try (json/parse-string (slurp body) true) (catch Exception _ {}))))
+                       (json-ok (activity/track ctx "review-still" #(pull-still! % (try (json/parse-string (slurp body) true) (catch Exception _ {})))))
 
                        (and (= :get request-method) (= "/api/still" rest*))
                        (json-ok (still-status ctx (get q "id")))
@@ -510,9 +525,11 @@
                        (let [{:keys [id n]} (try (json/parse-string (slurp body) true) (catch Exception _ {}))
                              st (still-status ctx id)
                              jpeg (some #(when (= n (:n %)) (:jpeg %)) (:stills st))]
-                         (if jpeg
-                           (do (tools/spawn! ["/usr/bin/open" jpeg]) {:status 204})
-                           {:status 404 :body "that still isn't back yet"}))
+                         (activity/track ctx "review-open-still"
+                                         (fn [_]
+                                           (if jpeg
+                                             (do (tools/spawn! ["/usr/bin/open" jpeg]) {:status 204})
+                                             {:status 404 :body "that still isn't back yet"}))))
 
                        :else {:status 404})))))))
          run (fn [p] (http/run-server handler {:ip "127.0.0.1" :port p :legacy-return-value? false}))

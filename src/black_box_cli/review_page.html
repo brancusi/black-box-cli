@@ -2253,8 +2253,8 @@ header.top .langs button { padding: 0 10px; }
       busy = false; count(); clearInterval(progress); checkSources();
       if (res.error && res.error.code === "not-on-nas") {
         // the NAS is still filling up (a month arriving from Dropbox): offer Black Box Source for those clips
-        toast("Not on the NAS yet", res.error.message.replace(/^(\d+) of the edit's/, "$1 of these") +
-              ". Black Box Source can send just the parts these clips need (a minute or so); once the NAS has the files, the next import moves the clips to them.", "err");
+        toast("Original not found at this path", res.error.message +
+              ". Check that exact path in Finder (⇧⌘G) and the archive location in Black Box. Black Box Source can try to send the missing parts.", "err");
         toastActions([["Get them from Black Box Source", function () { doImport("fetch"); }, true],
                       ["Import without them", function () { doImport("skip"); }]]);
         return;
@@ -2263,6 +2263,11 @@ header.top .langs button { padding: 0 10px; }
         toast("Not imported", res.error.message + (res.help && res.help.length ? " — " + res.help[0] : ""), "err", 20000); return;
       }
       var r = res.resolve || {};
+      if (Array.isArray(r.missing) && r.missing.length) {
+        toast("Timeline built with missing media", r.clips + " clips imported. Missing " + r.missing.length +
+              " source file(s), including " + r.missing[0], "err", 30000);
+        return;
+      }
       // short: what happened, and how many; the timeline's and project's names are in Resolve, the warnings on hover
       var warns = Array.isArray(res.warnings) && res.warnings.length ? res.warnings.slice() : [];
       // what Resolve did otherwise (clips placed one after another, subtitles left off, clips it turned down)

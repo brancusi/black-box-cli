@@ -23,7 +23,7 @@
   (cond
     (and (not= mode "remote") (#{"not-configured" "blocked" "elsewhere"} nas))
     (case nas
-      "not-configured" "Check Settings → NAS. Enter the SMB server and share in Server and any folder below it separately."
+      "not-configured" "In Settings → NAS, check the full SMB archive location, including any folder below the share."
       "blocked" "Another volume occupies the NAS mount point. Check Settings → NAS."
       "elsewhere" "The share is mounted at a different path. Check Settings → NAS.")
 

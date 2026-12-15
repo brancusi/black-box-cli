@@ -5,6 +5,7 @@
   (:require
    [babashka.fs :as fs]
    [black-box-cli.app :as app]
+   [black-box-cli.activity :as activity]
    [black-box-cli.archive :as archive]
    [black-box-cli.timeline :as timeline]
    [black-box-cli.cutlist :as cutlist]
@@ -432,6 +433,8 @@
   (case code
     "resolve-scripting-off" ["In Resolve: Preferences → System → General → External scripting using → Local, then run it again"]
     "resolve-not-ready" ["Open Resolve, wait until it shows the Project Manager, then run it again"]
+    "resolve-import" ["Check Resolve’s access to Network Volumes in macOS Privacy & Security → Files and Folders, then try the file in Resolve’s Media page"]
+    "source-access" ["Check Network Volumes access under macOS Privacy & Security → Files and Folders"]
     "no-originals" ["Mount the NAS on this Mac (Finder → Go → Connect to Server), or pass --originals <the folder that holds media/>"]
     "no-database" ["Pass --db with a database Resolve lists in its Project Manager, or leave it out for the current one"]
     "no-project" ["Open a project in Resolve, or pass --into new-project"]
@@ -451,8 +454,14 @@
         minutes (or (:timeout opts) 60)
         started (System/currentTimeMillis)
         n (some-> (:notice ctx) (reset! {:id (str "online-" (cuts/stamp)) :title title :last "Import"}))
+        _ (activity/step! ctx "request" {:count (count wanted) :rel (:rel (first wanted))})
+        last-state (atom nil)
+        status (fn [id st]
+                 (when (not= @last-state (:state st))
+                   (reset! last-state (:state st))
+                   (activity/step! ctx "transfer" {:request id :code (:state st)})))
         r (remote/fetch! env folder title wanted {:poll-ms poll-ms :deadline (+ started (* 60000 minutes))
-                                                  :say (or say out/note!) :notice n})
+                                                  :say (or say out/note!) :notice n :on-status status})
         took (quot (- (System/currentTimeMillis) started) 1000)
         failed (filter #(#{"failed" "cancelled"} (:state %)) (:pieces r))]
     (when-let [e (:error r)]
@@ -500,6 +509,40 @@
                 {:help (remote/help-for "not_connected")}))
    (fetch-originals* ctx here folder id title wanted office?)))
 
+(defn- source-access! [path reason]
+  (out/fail! "source-access" (str "Cannot read " path " (" reason ")")
+             {:help ["Check the NAS login and macOS Privacy & Security → Files and Folders → Network Volumes for the app that launched blackbox, then reopen the review"]}))
+
+(defn- attributes [path]
+  (try
+    (let [attrs (fs/read-attributes path "basic:isDirectory,isRegularFile,size")]
+      (when-not (fs/readable? path) (source-access! path "read permission denied"))
+      attrs)
+    (catch java.nio.file.NoSuchFileException _ nil)
+    (catch java.io.IOException e (source-access! path (ex-message e)))))
+
+(defn- absent-originals [ctx root segments]
+  (let [videos (distinct (map :rel (filter resolve/video? segments)))
+        media (fs/path root "media")]
+    (when (seq videos)
+      (activity/step! ctx "office" {:count (count videos) :rel (first videos)})
+      (when-not (:isDirectory (attributes media))
+        (out/fail! "source-links" (str "The archive folder is missing at " media)
+                   {:help ["Check the archive location in Black Box → Settings → NAS and Source links in Status"]})))
+    (filterv (fn [rel]
+               (when (str/blank? rel)
+                 (out/fail! "invalid-cutlist" "A clip has no archive path"))
+               (let [path (fs/path root rel)]
+                 (try
+                   (if-let [a (attributes path)]
+                     (when-not (and (:isRegularFile a) (pos? (:size a)))
+                       (out/fail! "invalid-original" (str "Expected a nonempty video file at " path)))
+                     true)
+                   (catch clojure.lang.ExceptionInfo e
+                     (activity/step! ctx "source-check" {:rel rel :warning true :code (:code (out/error-of e))})
+                     (throw e)))))
+             videos)))
+
 (defn- edit-online-cmd
   [{:keys [home opts args] :as ctx}]
   (let [place (:into opts)
@@ -523,27 +566,26 @@
         ;; --proxies: nothing fetched, the proxies stand in for the originals (resolve/plan)
         ;; at the office too, the originals are given to Resolve at /VideoSource whenever Black Box points it (the NAS,
         ;; the same path on every Mac), never at the path a transcript recorded (an older NAS's, for most)
+        _ (activity/step! ctx "source-links" {:count (count segments)})
         here (when-not (or (:originals opts) (:proxies opts)) (remote/checked-where (:env ctx)))
+        _ (when-not (and here (not (:remote? here)))
+            (activity/step! ctx (cond (:proxies opts) "proxies" (:remote? here) "remote" :else "local")
+                            {:rel (:rel (first segments))}))
         originals (or (some-> (:originals opts) fs/expand-home str)
                       (when here (originals/root (:env ctx))))
         ;; a recorder away from the NAS: /AssetSource, its whole WAV (media_meta's exact copy), never fetched
         asset (fn [s] (when (and (:remote? here) (not (resolve/video? s))) (remote/asset-path here (:rel s))))
         segments (mapv #(assoc % :original (or (asset %) (resolve/original % originals))) segments)
-        ;; at the office: the camera clips whose original isn't on the NAS yet (a month still arriving from Dropbox).
-        ;; Only asked whether it's there, never opened (as Resolve is given it).
         office? (boolean (and here (not (:remote? here))))
-        absent (when office?
-                 (into [] (comp (filter resolve/video?) (remove #(fs/exists? (:original %))) (map :rel) (distinct)) segments))
-        _ (when (and (seq absent) (not (:fetch-missing opts)) (not (:no-fetch opts)) (not (:dry-run opts)))
-            (out/fail! "not-on-nas"
-                       (str (count absent) " of the edit's originals " (if (next absent) "aren't" "isn't") " on the NAS yet: "
-                            (str/join ", " (map #(str (fs/file-name %)) (take 5 absent)))
-                            (when (> (count absent) 5) (str " and " (- (count absent) 5) " more")))
-                       {:files absent
-                        :help [(str "Run it again with --fetch-missing: Black Box Source sends only the parts the edit needs"
-                                    " (the review page: Get them from Black Box Source); a later online moves them to the NAS's file")
-                               "Or with --no-fetch to build it without them (Media Offline, or the proxy with proxy mode on)"
-                               "If none of them is there, check the NAS is mounted (`BlackBox --cli nas check`)"]}))
+        absent (when office? (absent-originals ctx originals segments))
+        _ (when (seq absent)
+            (activity/step! ctx "source-check" {:warning true :code "not-on-nas" :rel (first absent) :count (count absent)})
+            (when-not (or (:fetch-missing opts) (:no-fetch opts) (:dry-run opts))
+              (out/fail! "not-on-nas"
+                         (str "This Mac couldn't find " (fs/path originals (first absent))
+                              (when (next absent) (str " and " (dec (count absent)) " more original(s)")))
+                         {:help ["Check this exact path in Finder with Go → Go to Folder and verify the archive in Black Box → Settings → NAS"
+                                 "Use --fetch-missing to request missing parts from Black Box Source, or --no-fetch to skip them"]})))
         unplaced (keep-indexed (fn [i s] (when (str/blank? (:original s))
                                            (str "clip " (inc i) " (" (:source_name s) "): its transcript has no "
                                                 "source path, so Resolve can't find the original")))
@@ -677,9 +719,13 @@
                                              :relink (when office? {:to originals :from (:folder here)})})
             plan-path (fs/path folder (str "online-" stamp "-plan.json"))
             _ (cuts/write-new! plan-path (json/generate-string the-plan {:pretty true}))
+            _ (activity/step! ctx "resolve" {:count (count segments) :rel (:rel (first segments))})
             [res err] (resolve/build! (:env ctx) plan-path)
             _ (cuts/write-new! (fs/path folder (str "online-" stamp ".json"))
                                (json/generate-string (or res {:error err}) {:pretty true}))]
+        (when (or (seq (:missing res)) (seq (:refused res)))
+          (activity/step! ctx "resolve" {:warning true :code (if (seq (:missing res)) "missing-originals" "refused-clips")
+                                         :count (+ (count (:missing res)) (count (:refused res)))}))
         (when err
           (out/fail! (:code err) (str "Resolve didn't make the timeline for " id ": " (:message err))
                      {:help (cond->> (online-help (:code err) (out/home-path edl home))
@@ -759,9 +805,12 @@
     (let [notice (atom nil)
           ctx (assoc ctx :notice notice)]
       (try
-        (let [r (if (:timeline opts) (timeline/online-cmd ctx) (edit-online-cmd ctx))]
+        (let [r (if (:timeline opts) (timeline/online-cmd ctx) (edit-online-cmd ctx))
+              missing (get-in (first r) [:resolve :missing])]
           (remote/notice! env (some-> @notice (assoc :state "done" :step "done" :show true
-                                                     :detail "In Resolve, from the originals")))
+                                                     :detail (if (vector? missing)
+                                                               (str "In Resolve with " (count missing) " missing source file(s)")
+                                                               "In Resolve, from the originals"))))
           r)
         (catch clojure.lang.ExceptionInfo e
           (remote/notice! env (some-> @notice (assoc :state "failed" :show true :detail (ex-message e))))

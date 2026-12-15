@@ -4,6 +4,7 @@ import importlib.util
 import json
 import os
 import sys
+import unicodedata
 
 spec = importlib.util.spec_from_file_location("resolve_build", sys.argv[1])
 rb = importlib.util.module_from_spec(spec)
@@ -194,6 +195,26 @@ moved = rb.relink(Folder("Black Box", subs=[cut]), {TO + "/media/2026/05/09/fx3/
                   {"to": TO, "from": FROM})
 relinked = {"moved": moved, "paths": [i.path.replace(sys.argv[2], "") for i in cut.items],
             "none_without_a_rule": rb.relink(Folder("Black Box"), {}, None)}
+
+# Resolve expanded the link in File Path. Ignore an offline bin item with the same media/
+# suffix, a different card with the same name, and even a stale item after a failed relink.
+alias = os.path.join(sys.argv[2], "SourceLink")
+os.symlink(TO, alias)
+requested = alias + "/media/2026/05/08/fx3/A.MP4"
+current = Item(os.path.realpath(requested), "imported")
+stale = Item(FROM + "/media/2026/05/08/fx3/A.MP4", "old")
+another = Item(os.path.realpath(requested).replace("/08/", "/07/"), "other")
+aliases = rb.source_aliases([requested])
+assert rb.available([requested])
+assert not rb.available([requested + ".absent"])
+assert not rb.verified_items([stale, another], [requested], aliases)
+matched = rb.verified_items([current, stale, another], [requested], aliases)
+assert matched == {requested: current}
+assert rb.placed_sources([Placed(current)], [{"source_path": requested}], matched)
+assert not rb.placed_sources([Placed(stale)], [{"source_path": requested}], matched)
+accent = requested.replace("A.MP4", "Café.MP4")
+nfd = Item(unicodedata.normalize("NFD", accent), "imported")
+assert rb.verified_items([nfd], [accent], rb.source_aliases([accent])) == {accent: nfd}
 
 print(json.dumps({"relinked": relinked, "placing": placing, "in_our_bin": {p.split("/media/")[1]: i.bin for p, i in have.items()},
                   "asked_in_our_bin": ours_asked,

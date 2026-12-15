@@ -2,6 +2,7 @@
   "The `blackbox` command line: global flags, dispatch, the home view. Each command's handler lives in the
   namespace that owns it."
   (:require
+   [black-box-cli.activity :as activity]
    [black-box-cli.archive :as archive]
    [black-box-cli.cuts :as cuts]
    [black-box-cli.edl :as edl]
@@ -208,7 +209,9 @@ Nothing prompts. `blackbox <command> --help` for a command's flags and examples.
                       ;; --device, --fps, --res…: the originals they keep, for the command to narrow to
                       ctx (cond-> ctx (probe/asked? opts) (probe/narrow (:index (index/paths ctx))))
                       [m help] (handler ctx)]
-                  (when m (out/emit! m help fmt)) ; nil: a command that prints itself, or nothing (skill-check)
+                  (when (and (vector? (:warnings m)) (seq (:warnings m)))
+                    (activity/step! ctx "warnings" {:warning true :count (count (:warnings m))}))
+                  (when m (out/emit! m help fmt))
                   0)))
 
       (flags/group-of word)
@@ -234,13 +237,20 @@ Nothing prompts. `blackbox <command> --help` for a command's flags and examples.
       (do (out/text! (str version/version "\n")) 0)
       (let [fmt (fmt-of args env)]
         (try
-          (let [[opts words] (parse-globals args)]
-            (check-format! opts)
-            (let [ctx (merge ctx (select-keys opts [:meta :local]) {:argv args})]
-              (cond
-                (empty? words) (home-view ctx fmt)
-                (contains? #{"--help" "-h" "help"} (first words)) (do (out/text! help-text) 0)
-                :else (dispatch ctx words fmt))))
+          (let [[opts words] (parse-globals args)
+                path (:path (first (flags/find-command words)))
+                action (cond (empty? words) "home"
+                             (contains? #{"--help" "-h" "help"} (first words)) "help"
+                             path (str/join "-" path)
+                             :else "unknown-command")]
+            (activity/track ctx action
+                            (fn [ctx]
+                              (check-format! opts)
+                              (let [ctx (merge ctx (select-keys opts [:meta :local]) {:argv args})]
+                                (cond
+                                  (empty? words) (home-view ctx fmt)
+                                  (= action "help") (do (out/text! help-text) 0)
+                                  :else (dispatch ctx words fmt))))))
           (catch clojure.lang.ExceptionInfo e
             (if-let [err (out/error-of e)]
               (out/error! err fmt)

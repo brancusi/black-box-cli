@@ -277,6 +277,20 @@
           asked #(count (filter (fn [c] (str/includes? c "remote request")) (calls dir)))
           cut "title: Kiln\nC5274.MP4 0:10-0:12\n"]
       (run "" "index")
+      (testing "an absent archive, a denied file and an empty file never ask for a transfer"
+        (is (= "source-links" (get-in (run cut "online" "-" "--fetch-missing") [:error :code])))
+        (fs/create-dirs (fs/parent (fs/path nas rel)))
+        (let [read-attrs fs/read-attributes]
+          (with-redefs [fs/read-attributes (fn [path & args]
+                                             (if (= (str path) (str (fs/path nas rel)))
+                                               (throw (java.io.IOException. "Operation not permitted"))
+                                               (apply read-attrs path args)))]
+            (is (= "source-access" (get-in (run cut "online" "-" "--fetch-missing") [:error :code])))))
+        (let [file (fs/path nas rel)]
+          (spit (str file) "")
+          (is (= "invalid-original" (get-in (run cut "online" "-" "--fetch-missing") [:error :code])))
+          (fs/delete file))
+        (is (zero? (asked))))
       (testing "not on the NAS: stopped before Resolve, naming the file, nothing asked"
         (let [out (run cut "online" "-")]
           (is (= [1 "not-on-nas"] [(:exit out) (get-in out [:error :code])]) (pr-str out))

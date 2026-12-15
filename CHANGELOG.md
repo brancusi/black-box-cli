@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- On connected Macs, Black Box reports command and review activity to the Source admin log.
+  Import reports each stage, outcome and a clip fingerprint. Search terms, file paths and footage stay out of these events.
+- Import distinguishes a missing archive, a denied file and a missing original. Resolve can expand
+  a source link without losing the clip or its subtitles. Stale archive paths no longer qualify for reuse.
+
 - The photo tests now exercise selects and face lookup on machines without FFmpeg.
 
 ## 0.1.60 (2026-12-15)

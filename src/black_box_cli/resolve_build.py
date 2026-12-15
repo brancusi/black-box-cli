@@ -19,6 +19,7 @@ import re
 import subprocess
 import sys
 import time
+import unicodedata
 from xml.sax.saxutils import escape
 
 LIB = "/Applications/DaVinci Resolve/DaVinci Resolve.app/Contents/Libraries/Fusion/fusionscript.so"
@@ -159,6 +160,51 @@ def original_of(fp, paths, keys):
         return fp
     same = keys.get(media_key(fp)) or []
     return same[0] if len(same) == 1 else None
+
+
+def source_aliases(paths):
+    """Resolve may expand the source link or return decomposed Unicode. Resolve only the requested
+    paths, never follow an old mount reported by a bin. Ambiguous aliases are unusable."""
+    aliases = {}
+    for path in paths:
+        for spelling in (path, os.path.realpath(path)):
+            key = unicodedata.normalize("NFC", spelling)
+            if aliases.setdefault(key, path) != path:
+                aliases[key] = None
+    return aliases
+
+
+def verified_items(items, paths, aliases):
+    """Key returned items by the original requested path. A matching card suffix alone is insufficient."""
+    wanted = set(paths)
+    found = {}
+    for item in items:
+        actual = file_path(item)
+        path = actual if actual in wanted else aliases.get(unicodedata.normalize("NFC", actual))
+        if path in wanted:
+            found[path] = item
+    return found
+
+
+def placed_sources(placed, video, have):
+    """Check the actual Media Pool items used, even if Resolve expanded a source link."""
+    return len(placed) == len(video) and all(
+        t.GetMediaPoolItem() and t.GetMediaPoolItem().GetMediaId() == have[c["source_path"]].GetMediaId()
+        for t, c in zip(placed, video))
+
+
+def available(paths):
+    for path in paths:
+        try:
+            os.stat(path)
+            if not os.access(path, os.R_OK):
+                raise Fail("source-access", f"Resolve's Python cannot read {path}")
+            return True
+        except FileNotFoundError:
+            continue
+        except OSError as e:
+            raise Fail("source-access", f"Resolve's Python cannot check {path} ({e.strerror})") from e
+    return False
 
 
 def relink(ours, have, rule):
@@ -377,9 +423,9 @@ def main(plan_path):
     for o in plan["clips"] + audio:
         originals.setdefault(o["source_path"], {"path": o["source_path"], "tc": o.get("tc"), "fps": o.get("tc_fps"),
                                                 "video": bool(o.get("video"))})
-    if not any(os.path.exists(p) for p in paths):
+    if not available(list(dict.fromkeys(c["source_path"] for c in plan["clips"]))):
         # Before Resolve is touched, so no project is made for nothing.
-        raise Fail("no-originals", "none of the originals is on this Mac (is the NAS mounted?)")
+        raise Fail("no-originals", f"Resolve’s Python could not locate any selected source, including {paths[0]}")
     step("connecting to Resolve")
     module = script_module()
     launched = False
@@ -454,14 +500,17 @@ def main(plan_path):
         relinked = relink(ours, have, plan["relink"])
     else:
         relinked = 0
+    aliases = source_aliases(paths)
+    have = verified_items(have.values(), paths, aliases)
     mine = {item.GetMediaId() for item in have.values()}
     theirs = set()
     rest = [originals[p] for p in paths if p not in have]
     if rest:
         step(f"asking Resolve to find {len(rest)} originals in the project by their paths")
         xml = (plan_path[:-len("-plan.json")] if plan_path.endswith("-plan.json") else plan_path) + "-probe.xml"
-        for p, item in found_by_resolve(project, media_pool, ours, xml, rest,
-                                        unique(plan["timeline"] + " (finding clips)", timeline_names(project))).items():
+        candidates = found_by_resolve(project, media_pool, ours, xml, rest,
+                                      unique(plan["timeline"] + " (finding clips)", timeline_names(project)))
+        for p, item in verified_items(candidates.values(), [o["path"] for o in rest], aliases).items():
             have[p] = item
             if item.GetMediaId() not in mine:
                 theirs.add(p)
@@ -470,9 +519,11 @@ def main(plan_path):
     # Resolve 21.1 answers None to the documented [{"FilePath": …}] form; a list of paths works.
     step(f"importing {len(new)} originals")
     imported = (media_pool.ImportMedia(new) or media_pool.ImportMedia([{"FilePath": p} for p in new])) if new else []
-    for item in imported or []:
-        have[file_path(item)] = item
+    added = verified_items(imported or [], new, aliases)
+    have.update(added)
     missing = [p for p in paths if p not in have]
+    for path in missing:
+        step(f"Resolve did not return a matching Media Pool item for {path}")
 
     linked = 0
     step("linking proxies")
@@ -487,7 +538,7 @@ def main(plan_path):
 
     clips = [c for c in plan["clips"] if c["source_path"] in have]
     if not clips:
-        raise Fail("no-originals", "none of the originals could be imported (is the NAS mounted on this Mac?)")
+        raise Fail("resolve-import", f"Resolve returned no matching Media Pool item for {paths[0]}")
     name = unique(plan["timeline"], timeline_names(project))
     subtitles_placed, subtitles_note = 0, None
     spoken_note, spoken_bin = None, None
@@ -550,8 +601,7 @@ def main(plan_path):
     refused = place_clips(media_pool, timeline, plan["clips"], have)
     placed = timeline.GetItemListInTrack("video", 1) or []
     video = [c for c in clips if c["video"]]
-    ok = len(placed) == len(video) and all(file_path(t.GetMediaPoolItem()) == c["source_path"]
-                                           for t, c in zip(placed, video))
+    ok = placed_sources(placed, video, have)
     if not ok:
         # Resolve didn't put every clip at its frame: put them down one after another instead, without the subtitles
         # (timed to the frames, they go first on an empty timeline, so they can't stay). The timeline is this run's
@@ -570,6 +620,12 @@ def main(plan_path):
         step("placing the clips one after another")
         refused = place_clips(media_pool, timeline, plan["clips"], have, by_frame=False)
         method = "append"
+        skipped = {r["clip"] for r in refused}
+        expected = [c for i, c in enumerate(plan["clips"], 1)
+                    if c["video"] and c["source_path"] in have and i not in skipped]
+        if not placed_sources(timeline.GetItemListInTrack("video", 1) or [], expected, have):
+            media_pool.DeleteTimelines([timeline])
+            raise Fail("resolve-import", "Resolve placed different clips than the selected originals")
     project.SetCurrentTimeline(timeline)
     step("placing the recorders")
     audio_placed = place_audio(media_pool, timeline, [a for a in audio if a["source_path"] in have], have,
@@ -584,7 +640,7 @@ def main(plan_path):
             "timeline": timeline.GetName(), "method": method, "edl_note": edl_note, "refused": refused,
             "clips": len(timeline.GetItemListInTrack("video", 1) or []) + len(
                 [c for c in clips if not c["video"]]),
-            "imported": len(imported or []), "reused": len(paths) - len(new), "in_project": len(theirs),
+            "imported": len(added), "reused": len(paths) - len(new), "in_project": len(theirs),
             "missing": missing,
             "proxies_linked": linked, "relinked": relinked, "launched": launched, "resolve": resolve.GetVersionString(),
             "audio": len(audio), "audio_placed": audio_placed,
