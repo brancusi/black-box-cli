@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.61 (2026-12-15)
 
 - On connected Macs, Black Box reports command and review activity to the Source admin log.
   Import reports each stage, outcome and a clip fingerprint. Search terms, file paths and footage stay out of these events.
