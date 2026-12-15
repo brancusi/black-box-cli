@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The photo tests now exercise selects and face lookup on machines without FFmpeg.
+
 ## 0.1.60 (2026-12-15)
 
 - The selects page shows when Black Box can't verify the NAS archive or Resolve links. Import and

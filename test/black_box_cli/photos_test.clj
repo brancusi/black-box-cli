@@ -7,6 +7,7 @@
    [babashka.process :as process]
    [black-box-cli.edl :as edl]
    [black-box-cli.frames :as frames]
+   [black-box-cli.picture :as picture]
    [black-box-cli.review :as review]
    [black-box-cli.support :as s]
    [black-box-cli.tools :as tools]
@@ -37,9 +38,10 @@
         frames (fs/path meta label-dir (str rel ".frames.json"))
         ffmpeg (tools/find-tool {} "ffmpeg")]
     (fs/create-dirs (fs/parent (fs/path meta "proxies" proxy)))
-    (when ffmpeg
+    (if ffmpeg
       (process/sh ffmpeg "-v" "error" "-f" "lavfi" "-i" "testsrc=size=320x240" "-frames:v" "1"
-                  (str (fs/path meta "proxies" proxy))))
+                  (str (fs/path meta "proxies" proxy)))
+      (spit (str (fs/path meta "proxies" proxy)) "invented photo proxy"))
     (fs/create-dirs (fs/parent frames))
     (spit (str frames)
           (json/generate-string
@@ -226,7 +228,9 @@
         (is (= "no one" (:named (run "whose" (str clip ".face2")))))
         (let [faces (:faces (run "like" "luyk4sl6.face1"))]
           (is (some #(= [(str clip ".face1") "photo" "Mara Vento"] ((juxt :id :at :person) %)) faces)))
-        (is (= [(str clip ".face1") (str clip ".face2")] (map :id (:faces (run "frame" photo)))))
+        ;; The face lookup only needs a proxy path. The frame test above checks rendering with ffmpeg.
+        (with-redefs [picture/jpeg! (comp str :proxy)]
+          (is (= [(str clip ".face1") (str clip ".face2")] (map :id (:faces (run "frame" photo))))))
         (let [with-mara (run "photos" "--person" "mara" "--fields" "id,people")]
           (is (= [[photo "Mara Vento"]] (map (juxt :id :people) (:photos with-mara))))
           (is (str/includes? (:scope with-mara) "with Mara Vento")))
