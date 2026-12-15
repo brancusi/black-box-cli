@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.60 (2026-12-15)
 
 - The selects page shows when Black Box can't verify the NAS archive or Resolve links. Import and
   `online` report the connection problem before trying to use an old path or suggesting a missing clip.
