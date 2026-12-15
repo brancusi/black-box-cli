@@ -523,7 +523,7 @@
         ;; --proxies: nothing fetched, the proxies stand in for the originals (resolve/plan)
         ;; at the office too, the originals are given to Resolve at /VideoSource whenever Black Box points it (the NAS,
         ;; the same path on every Mac), never at the path a transcript recorded (an older NAS's, for most)
-        here (when-not (or (:originals opts) (:proxies opts)) (remote/where (:env ctx)))
+        here (when-not (or (:originals opts) (:proxies opts)) (remote/checked-where (:env ctx)))
         originals (or (some-> (:originals opts) fs/expand-home str)
                       (when here (originals/root (:env ctx))))
         ;; a recorder away from the NAS: /AssetSource, its whole WAV (media_meta's exact copy), never fetched

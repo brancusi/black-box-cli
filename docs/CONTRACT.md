@@ -252,8 +252,11 @@ mirror read only) through Black Box 0.46.1 or later. The CLI talks only to Black
 
 - `BlackBox --cli roots --format json`: `roots["/VideoSource"]` and `asset_source.wants`; with
   `BlackBox --cli remote status --format json` (`{hub, connected, folder, requests}`), this Mac is remote when
-  `/VideoSource` is `folder`, or Black Box wants remote (it switches only while Resolve is closed). Without an
-  answer (no Black Box, not running, older), `online` does what it does at the office.
+  `/VideoSource` is `folder`, or Black Box wants remote (it switches only while Resolve is closed).
+  An unavailable status after a roots check, an invalid automatic mount or unverified Office links
+  stop import with `source-links`. The review page shows the reason and can check again. A standalone CLI
+  without the app or the roots command retains legacy behavior. Explicit `--originals` and `--proxies`
+  bypass automatic source selection.
 - `BlackBox --cli remote request --format json` with `{title, handles: 0, clips: [{rel, in, out}]}` on stdin (each
   clip's and synced recorder's range with its roll, in seconds from the file's start): `{request, state, pieces}`.
 - `BlackBox --cli remote status <request> --format json`: `{request, state, title, pieces: [{id, rel, state, bytes,

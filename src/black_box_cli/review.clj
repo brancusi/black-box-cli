@@ -231,7 +231,7 @@
                           (seq (:note c)) (assoc :note (:note c)))))
           _ (when (empty? picked) (out/fail! "usage" "no clips were chosen" {:help ["Tick the clips to import"]}))
           text (json/generate-string {:title (str (:title doc) " (selects)") :clips picked})
-          proxies? (and (not (true? fetch)) (:remote? (remote/where (:env ctx))))
+          proxies? (and (not (true? fetch)) (:remote? (remote/checked-where (:env ctx))))
           opts {:pre (str (or pre resolve/default-handle)) :post (str (or post resolve/default-handle))
                 :proxies proxies?
                 :fetch-missing (= "fetch" missing) :no-fetch (= "skip" missing)
@@ -417,7 +417,8 @@
                        ;; brings the proxies, or the originals from Black Box Source when asked
                        (and (= :get request-method) (= "/api/where" rest*))
                        (let [h (remote/where (:env ctx))]
-                         (json-ok {:remote (boolean (:remote? h)) :connected (boolean (:connected h))}))
+                         (json-ok {:remote (boolean (and (not (:problem h)) (:remote? h)))
+                                   :connected (boolean (:connected h)) :problem (:problem h)}))
 
                        (and (= :get request-method) (= "/api/import/progress" rest*))
                        (json-ok {:line @fetching})

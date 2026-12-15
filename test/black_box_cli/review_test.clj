@@ -5,6 +5,7 @@
   (:require
    [babashka.fs :as fs]
    [babashka.http-client :as http]
+   [black-box-cli.remote :as remote]
    [black-box-cli.review :as review]
    [black-box-cli.support :as s]
    [black-box-cli.tools :as tools]
@@ -122,6 +123,11 @@
         (is (= 404 (:status (get* (str "/nope/?t=" token) {}))))
         (is (= 404 (:status (get* (str "/..%2F/?t=" token) {}))))
         (is (= 302 (:status (get* (str "/" id "?t=" token) {:client (http/client {:follow-redirects :never})}))) "without its slash"))
+      (testing "a pending office switch shows the problem instead of offering proxies"
+        (let [check #(json/parse-string (:body (get* (str "/" id "/api/where?t=" token) {})) true)]
+          (with-redefs [remote/where (constantly {:remote? true :problem "Quit Resolve to switch."})]
+            (is (= [false "Quit Resolve to switch."] ((juxt :remote :problem) (check)))))
+          (is (nil? (:problem (check))))))
       (testing "the key outlives the server: the state file keeps it"
         (is (= token (:token (json/parse-string (slurp (str (fs/path local "review-server.json"))) true)))))
       (testing "the proxy, in ranges; only the review's own"

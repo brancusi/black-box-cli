@@ -141,6 +141,39 @@
       (is (= 0 (:exit out)))
       (is (not (contains? out :remote))))))
 
+(deftest broken-source-links-stop-import
+  (let [{:keys [app put dir]} (fake-black-box {})
+        [run home py local python] (runner app)
+        nas (str (fs/create-temp-dir {:prefix "bbcli-share-"}))
+        office {:mode "auto" :wants "office" :state "ok" :nas "mounted" :want nas}
+        set-roots (fn [video decision]
+                    (put "roots" (json/generate-string {:roots {"/VideoSource" video "/AssetSource" nas}
+                                                        :asset_source decision})))
+        ctx {:home home :local local :meta s/fixture-meta :fmt :edn
+             :env {"BLACKBOX_RESOLVE_PYTHON" python "BLACKBOX_APP" app "BLACKBOX_ORIGINALS" nas
+                   "PATH" "" "BLACKBOX_REFRESH" "never"}}
+        import-one #(review/import! ctx {:title "Kiln" :clips [{:n 1 :rel rel :start 1 :end 2}]} {:clips [{:n 1}]})]
+    (testing "a mounted share with an unreadable archive isn't a missing clip"
+      (set-roots nas (assoc office :state "no-folder" :why "Can't read the archive."))
+      (let [r (run cut "online" "-" "--fetch-missing")]
+        (is (= [1 "source-links" "Can't read the archive."] [(:exit r) (get-in r [:error :code]) (get-in r [:error :message])]))))
+    (testing "a pending switch to Office must not silently import proxies"
+      (set-roots folder (assoc office :state "held-by-resolve" :why "Quit Resolve to switch."))
+      (is (= {:code "source-links" :message "Quit Resolve to switch."} (:error (import-one)))))
+    (testing "live links can change after an ok decision"
+      (set-roots "/nowhere/old-share" office)
+      (is (= "source-links" (get-in (import-one) [:error :code]))))
+    (testing "an invalid address in Auto isn't a request to import proxies"
+      (set-roots folder {:mode "auto" :nas "not-configured" :wants "remote" :state "ok"})
+      (is (= "source-links" (get-in (import-one) [:error :code]))))
+    (testing "an unavailable app status must not restore a transcript's old path"
+      (set-roots nas office)
+      (put "overview" "")
+      (is (= "source-links" (get-in (run cut "online" "-") [:error :code])))
+      (is (= "source-links" (get-in (run "" "online" "--timeline") [:error :code]))))
+    (is (not-any? #(str/includes? % "remote request") (calls dir)))
+    (is (not (fs/exists? (fs/path py "plan.json"))))))
+
 (defn- review-import
   "Makes a review of C5274 and imports it from the page with `body`: [result calls plan]."
   [body]

@@ -8,6 +8,7 @@
    [babashka.fs :as fs]
    [black-box-cli.app :as app]
    [black-box-cli.cuts :as cuts]
+   [black-box-cli.out :as out]
    [black-box-cli.tc :as tc]
    [cheshire.core :as json]
    [clojure.string :as str]))
@@ -18,24 +19,54 @@
 
 (defn- trimmed [p] (some-> p str (str/replace #"/+$" "")))
 
+(defn- source-problem [{:keys [mode nas wants want state why]} video asset folder]
+  (cond
+    (and (not= mode "remote") (#{"not-configured" "blocked" "elsewhere"} nas))
+    (case nas
+      "not-configured" "Check Settings → NAS. Enter the SMB server and share in Server and any folder below it separately."
+      "blocked" "Another volume occupies the NAS mount point. Check Settings → NAS."
+      "elsewhere" "The share is mounted at a different path. Check Settings → NAS.")
+
+    (and (= wants "office") (not (#{"ok" "switched"} state)))
+    (or (not-empty why) "Black Box hasn't verified the office source links yet.")
+
+    (and (= wants "office")
+         (or (str/blank? video) (not= video asset) (= video folder) (and want (not= video (trimmed want)))))
+    "The Resolve source links don't both point to the NAS archive."))
+
 (defn where
-  "Where this Mac's /VideoSource points, by Black Box: {:remote? :folder :video-source :connected :hub}, or nil when
-  Black Box can't say (not installed, not running, or older than remote online). Remote when /VideoSource is the
-  remote folder, or Black Box wants it to be (it switches only while Resolve is closed)."
+  "Black Box's source links, mode and remote folder. A failed check is a :problem, distinct from a standalone
+  installation without the roots command. The app can be waiting for Resolve to quit before switching links."
   [env]
-  (let [[roots _] (app/ask env ["roots"])
-        [st _] (when roots (app/ask env ["remote" "status"]))]
-    (when (and (map? roots) (map? st))
-      (let [vs (trimmed (get-in roots [:roots (keyword "/VideoSource")]))
-            folder (trimmed (:folder st))]
-        {:remote? (boolean (and folder (or (= vs folder) (= "remote" (get-in roots [:asset_source :wants])))))
-         :switched? (= vs folder)
-         :folder folder
-         :video-source vs
-         ;; /AssetSource: media_meta's proxies away from the NAS (a recorder's whole WAV there), the NAS at the office
-         :asset-source (trimmed (get-in roots [:roots (keyword "/AssetSource")]))
-         :connected (boolean (:connected st))
-         :hub (:hub st)}))))
+  (let [[roots err] (app/ask env ["roots"])
+        [st _] (when roots (app/ask env ["remote" "status"]))
+        decision (:asset_source roots)
+        vs (trimmed (get-in roots [:roots (keyword "/VideoSource")]))
+        asset (trimmed (get-in roots [:roots (keyword "/AssetSource")]))
+        folder (trimmed (:folder st))]
+    (cond
+      (#{"no-black-box" "black-box-too-old"} (:code err)) nil
+      (or err (str/blank? (:wants decision)) (str/blank? folder))
+      {:problem "Black Box couldn't confirm this Mac's source location. Open Black Box and check Status."}
+
+      :else
+      {:remote? (or (= vs folder) (= "remote" (:wants decision)))
+       :switched? (= vs folder)
+       :folder folder
+       :video-source vs
+       :asset-source asset
+       :problem (source-problem decision vs asset folder)
+       :connected (boolean (:connected st))
+       :hub (:hub st)})))
+
+(defn checked-where
+  "Check before choosing proxies or originals. A broken link says nothing about which files are on the NAS."
+  [env]
+  (let [here (where env)]
+    (when-let [problem (:problem here)]
+      (out/fail! "source-links" problem
+                 {:help ["In Black Box, choose Status → Check again and check Source links before retrying"]}))
+    here))
 
 (defn asset-path
   "A recorder's file `rel` at /AssetSource, which plays its whole sound on any Mac (media_meta's exact copy away

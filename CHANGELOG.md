@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- The selects page shows when Black Box can't verify the NAS archive or Resolve links. Import and
+  `online` report the connection problem before trying to use an old path or suggesting a missing clip.
+
 ## 0.1.59 (2026-12-13)
 
 - `online` (and the review page's Import) gives Resolve each original at `/VideoSource`, which Black Box points at

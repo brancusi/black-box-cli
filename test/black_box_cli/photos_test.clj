@@ -117,6 +117,7 @@
                  "    request) cat > '" dir "/sent'; echo '{\"request\": \"s-1\", \"state\": \"queued\"}' ;;\n"
                  "    status) echo '{\"state\": \"rendering\", \"items\": [{\"n\": 1, \"state\": \"rendering\"}]}' ;;\n"
                  "  esac ;;\n"
+                 "  *) exit 2 ;;\n" ; unsupported commands, including roots
                  "esac\n"))
     (fs/set-posix-file-permissions f "rwxr-xr-x")
     f))

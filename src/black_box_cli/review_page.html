@@ -203,6 +203,7 @@ footer.bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 14; backgro
 .fgroup { display: grid; gap: 4px; }
 /* Import, and away from the NAS what it brings, together */
 .act { display: flex; align-items: flex-end; gap: 12px; }
+#source-issue { grid-column: 1 / -1; margin-top: 8px; font-size: 13px; color: var(--danger); overflow-wrap: anywhere; }
 .flabel { font-size: 11px; line-height: 14px; text-transform: uppercase; letter-spacing: .08em; color: var(--faint); }
 .frow { display: flex; gap: 6px; align-items: center; height: 28px; }
 footer.bar .count { font-weight: 600; min-width: 16ch; white-space: nowrap; }
@@ -512,6 +513,7 @@ header.top .langs button { padding: 0 10px; }
     </div>
     <button class="go" id="go" disabled><span id="go-t">Import into Resolve</span> <kbd>⌘</kbd><kbd>↵</kbd></button>
   </div>
+  <div id="source-issue" role="status" hidden><b>Check source links.</b> <span id="source-why"></span> <button class="ghost" id="source-check">Check again</button></div>
   <div class="status" id="status"></div>
 </footer>
 <div class="sheet" id="sheet"></div>
@@ -2188,9 +2190,12 @@ header.top .langs button { padding: 0 10px; }
   function goLabel() {
     $("go-t").textContent = !REMOTE ? "Import into Resolve" : fetching() ? "Import originals" : "Import proxies";
   }
-  function where() {
+  function checkSources() {
     fetch("api/where?t=" + encodeURIComponent(TOKEN)).then(function (r) { return r.json(); }).then(function (w) {
       REMOTE = !!w.remote; $("from-g").style.display = REMOTE ? "" : "none"; goLabel();
+      $("source-why").textContent = w.problem || "";
+      $("source-issue").hidden = !w.problem;
+      layoutTop();
     }).catch(function () {});
   }
   var statusTimer = null;
@@ -2245,7 +2250,7 @@ header.top .langs button { padding: 0 10px; }
       method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ clips: clips, pre: +$("pre").value, post: +$("post").value, into: $("into").value, audio: $("audio").checked, subtitles: $("subs").value, fetch: fetching(), missing: missing || null })
     }).then(function (r) { return r.json(); }).then(function (res) {
-      busy = false; count(); clearInterval(progress);
+      busy = false; count(); clearInterval(progress); checkSources();
       if (res.error && res.error.code === "not-on-nas") {
         // the NAS is still filling up (a month arriving from Dropbox): offer Black Box Source for those clips
         toast("Not on the NAS yet", res.error.message.replace(/^(\d+) of the edit's/, "$1 of these") +
@@ -2272,7 +2277,11 @@ header.top .langs button { padding: 0 10px; }
     }).catch(function (e) { busy = false; count(); clearInterval(progress); toast("Not imported", "The review's server didn't answer (" + e + "): run `blackbox review open " + D.id + "` again.", "err", 20000); });
   }
   // /VideoSource is switched in Black Box (with Resolve closed) while this page may be open: asked again on coming back
-  if (SERVER) { where(); window.addEventListener("focus", where); }
+  if (SERVER) {
+    checkSources();
+    window.addEventListener("focus", checkSources);
+    $("source-check").addEventListener("click", checkSources);
+  }
   if (SERVER) {
     // One review server serves every review; when it isn't running, this page waits for it and carries on.
     var lost = false, cli = null, updated = false;

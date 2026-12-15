@@ -127,11 +127,11 @@
   [{:keys [env opts] :as ctx}]
   (let [meta (str (:meta ctx))
         proxy-roots (distinct (for [m [meta (str (fs/canonicalize meta))]] (str (fs/path m "proxies") "/")))
+        here (remote/checked-where env)
         {:keys [project project_id timeline timeline_id clips uses]} (ask-resolve! env {:mode "read"})
         sources (into {} (keep (fn [c] (when-let [s (source-of proxy-roots (:path c))]
                                          [(:clip c) (assoc s :name (:name c) :fps (fps-of (:fps c)) :path (:path c))]))
                                clips))
-        here (remote/where env)
         ;; Recorders (sound only) are linked to /AssetSource/<rel>, never fetched: their copy in media_meta is the
         ;; original's every byte, and /AssetSource plays it whole on any Mac (the NAS at the office). A recorder left
         ;; at /VideoSource by an older online (a partial original: silent where nothing was fetched) moves there too.
