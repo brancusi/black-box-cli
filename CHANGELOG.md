@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.62 (2026-12-17)
 
 - Companion transcripts (`media_meta/transcripts/<provider>/<setup>`, such as `deepgram/nova-3-hy` for Armenian and any
   future language outside Deepgram `multi`) are now indexed and replace the main transcript's lines inside `covers` in
