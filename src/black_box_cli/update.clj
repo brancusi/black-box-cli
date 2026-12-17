@@ -18,6 +18,7 @@
 (defn- help-for [{:keys [state latest min_black_box]}]
   (case state
     "updated" [(str "blackbox " latest " is installed: the next command runs it, and the agent skill was updated")
+               "In any open agent session, say \"reload skills\" so it picks up the new details, and reload any open review pages"
                "Run `blackbox tutorial new` for what's new"]
     "current" ["This is the newest blackbox; Black Box also checks every few minutes by itself"]
     "unsigned" [(str "blackbox " latest " is published without its signature, so Black Box won't install it:"

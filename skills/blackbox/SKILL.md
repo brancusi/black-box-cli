@@ -1,6 +1,6 @@
 ---
 name: blackbox
-description: Search the studio's footage archive with the `blackbox` command — what was said (transcripts, English and Italian), what's in the picture, what happens in each shot, who is heard or seen, and what shot it (camera, slow motion, frame rate, resolution) — build selects as a review page (watch, read along, select, import into Resolve), make rough cuts (edits) that play straight away, online an edit in DaVinci Resolve from the camera originals with the recorders synced, and pull full-size stills, from the footage and from the photos (photo cameras' and phones', raw too). Use when asked to find footage, photos, moments, quotes, shots, b-roll, a person or a clip; to build or pull selects, sound bites or options; to cut, play or show something; to read a transcript; to "online" an edit or take it to Resolve; for stills, photos, a poster frame or pictures to print; or "teach me about Black Box", a tutorial, what Black Box can do or what's new.
+description: Search the studio's footage archive with the `blackbox` command — what was said (transcripts, English, Italian, Armenian and other languages), what's in the picture, what happens in each shot, who is heard or seen, and what shot it (camera, slow motion, frame rate, resolution) — build selects as a review page (watch, read along, select, import into Resolve), make rough cuts (edits) that play straight away, online an edit in DaVinci Resolve from the camera originals with the recorders synced, and pull full-size stills, from the footage and from the photos (photo cameras' and phones', raw too). Use when asked to find footage, photos, moments, quotes, shots, b-roll, a person or a clip; to build or pull selects, sound bites or options; to cut, play or show something; to read a transcript; to "online" an edit or take it to Resolve; for stills, photos, a poster frame or pictures to print; or "teach me about Black Box", a tutorial, what Black Box can do or what's new.
 ---
 <!-- Installed by `blackbox setup agent` and replaced when it runs again. Delete this line to keep your own edits. -->
 
@@ -66,7 +66,7 @@ index up to date first when Dropbox has brought new files into `media_meta` (a f
 Mac takes a minute or two). Black Box may also keep it up to date itself.
 
 Black Box keeps `blackbox` and this skill up to date by itself, minutes after a release. `blackbox update` asks it
-to check now. A release isn't installed when it's `unsigned` (tell the owner) or when it needs a newer Black Box (`needs_black_box` says which). When you're told this skill was updated, re-read it and tell the user what's new (`blackbox tutorial new`).
+to check now. A release isn't installed when it's `unsigned` (tell the owner) or when it needs a newer Black Box (`needs_black_box` says which). When you're told this skill was updated — or when the user says "reload skills" — re-read this skill file (`~/.claude/skills/blackbox/SKILL.md` or `~/.agents/skills/blackbox/SKILL.md`) so the session picks up the latest details, and tell the user what's new (`blackbox tutorial new`).
 
 `blackbox status` says more: each source (transcripts, frames, people, prints, sync, shots), what it holds, and
 how many files are `pending` (new, not read yet) or `offline`. If `health` is:

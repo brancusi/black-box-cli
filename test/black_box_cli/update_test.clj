@@ -31,7 +31,8 @@
       (is (= 0 exit))
       (is (= {:state "updated" :running version/version :latest "9.9.9" :installed "9.9.9" :black_box "1.0.0"}
              (dissoc edn :help)))
-      (is (some #(str/includes? % "skill") (:help edn)))))
+      (is (some #(str/includes? % "skill") (:help edn)))
+      (is (some #(str/includes? % "reload skills") (:help edn)))))
   (testing "a release that needs a newer Black Box waits, and says which"
     (let [{:keys [edn]} (update! "{\"state\": \"needs-black-box\", \"latest\": \"9.9.9\", \"installed\": \"0.1.0\", \"black_box\": \"1.0.0\", \"min_black_box\": \"1.2.0\"}" 0)]
       (is (= "1.2.0" (:needs_black_box edn)))

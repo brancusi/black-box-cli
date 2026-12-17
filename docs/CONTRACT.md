@@ -13,7 +13,7 @@ Files Dropbox keeps online-only are skipped unread and counted (`skipped`), neve
 
 | Folder | What | Layout |
 |---|---|---|
-| `transcripts/` | what was said, one file per clip per version | `<version>/<rel>.json` (also `.srt`, `.vtt`, `.txt`); search uses version `deepgram-nova-3-multi`; the Whisper tree `media/` is older |
+| `transcripts/` | what was said, one file per clip per version | `<version>/<rel>.json` (also `.srt`, `.vtt`, `.txt`); search uses version `deepgram-nova-3-multi`; companion transcripts for languages `multi` can't hold live at `<provider>/<setup>/<rel>.json` (e.g. `deepgram/nova-3-hy/…`) with `part_of` (`version`, `sha256`) and `covers` (`[[start, end], …]`), replacing the main transcript's lines inside `covers`; the Whisper tree `media/` is older |
 | `proxies/` | small H.264 copies of every clip, and exact copies of audio-only files | `<rel>.proxy.mp4` (audio: `<rel>` itself) |
 | `embeddings/` | picture-search vectors, one file per clip | `<provider>/<setup>/<rel>.frames.json`, e.g. `google/siglip2-base-patch16-256-5s/…` |
 | `people/` | names per clip: voices by speaker label, faces by face track (`media-mgmt.people/1`) | `registry/<stamp>.json` names `assignments/<stamp>.jsonl`; only the newest registry is read, and its assignments must match its `assignments_sha256` |

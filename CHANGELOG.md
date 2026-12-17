@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- Companion transcripts (`media_meta/transcripts/<provider>/<setup>`, such as `deepgram/nova-3-hy` for Armenian and any
+  future language outside Deepgram `multi`) are now indexed and replace the main transcript's lines inside `covers` in
+  reviews, `transcript`, and Resolve subtitles, with each companion's own translation and language tag.
+- Language flagging now prefers the translation's language over `multi`'s raw cue tag, and synced camera/recorder
+  companion lines suppress overlapping garbled `multi` lines.
+- The selects review page adds Armenian (`Noto Sans Armenian`, `Mshtakan`) and per-language local system font families
+  and writing direction (`ltr`/`rtl`) for all major scripts, tags each line with its own language, and catches
+  wrong-script source text (e.g. Arabic/Persian script on a line flagged Armenian) across every language so garbled
+  script is never shown as spoken text or emitted to Resolve subtitles.
+- CLI update toasts on the selects review page now fire both when an update lands while a page is open (with a Reload
+  page action) and on the next visit after an update, reminding editors to say "reload skills" in open agent sessions;
+  `blackbox update`, the skill-check hook and the agent skill include the same guidance.
+
 ## 0.1.61 (2026-12-15)
 
 - On connected Macs, Black Box reports command and review activity to the Source admin log.

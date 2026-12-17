@@ -282,10 +282,15 @@
   (->> (:lines (heard/lines idx version (:rel s)))
        (filter #(and (> (:end %) (:start s)) (< (:start %) (:end s))))
        (remove :also) ; the camera's version of a moment the recorders heard otherwise: the page shows both, not Resolve
-       (mapcat (fn [{:keys [en lang words] :as l}]
-                 (if (and (= "en" target) (seq en) lang (not= "en" lang))
+       (mapcat (fn [{:keys [en lang words script_mismatch] :as l}]
+                 (cond
+                   (and (= "en" target) (seq en) lang (not= "en" lang))
                    (spread en (:start l) (:end l))
-                   words)))
+
+                   script_mismatch
+                   []
+
+                   :else words)))
        (filter (fn [[_ ws]] (and (>= ws (:start s)) (< ws (:end s)))))
        (sort-by second) ; two recorders' lines at one moment (people talking over each other) interleave by time
        vec))

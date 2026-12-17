@@ -9,7 +9,10 @@
   (:require
    [babashka.fs :as fs]
    [black-box-cli.db :as db]
+   [black-box-cli.ids :as ids]
+   [black-box-cli.index :as index]
    [black-box-cli.people :as people]
+   [black-box-cli.scripts :as scripts]
    [black-box-cli.sync :as sync]
    [black-box-cli.tc :as tc]
    [black-box-cli.translations :as translations]
@@ -70,51 +73,112 @@
 
 (defn- words-said [l] (count (tokens (:text l))))
 
+(defn- superseded-by-companion?
+  "Whether non-companion line `l` (from `multi`) overlapping companion line(s) in `others` is `multi`'s garbled version
+  of the companion-language speech rather than a separate English conversation: true whenever `l` isn't a companion,
+  at least one line in `others` is, and `l` is script-mismatched or not an English line."
+  [l others]
+  (boolean (and (not (:companion l))
+                (some :companion others)
+                (or (:script_mismatch l)
+                    (not= "en" (scripts/normalize-lang (:lang l)))))))
+
 (defn from-recorders
-  "The recorders' lines (on the camera's time, the preferred recorder's first), each moment once: the fullest
-  transcript of it wins (most words, then the preferred recorder); lines at the same moment that say something else
-  (people talking over each other) are all kept."
+  "The recorders' lines (on the camera's time, the preferred recorder's first), each moment once: companion lines win
+  over non-companion lines at the same moment, then the fullest transcript wins (most words, then the preferred
+  recorder); lines at the same moment that say something else (people talking over each other) are all kept."
   [recorded]
   (reduce (fn [have l]
             (let [there (filter #(overlaps? l %) have)]
-              (if (and (seq there) (said-there? l there)) have (conj have l))))
+              (if (and (seq there) (or (said-there? l there) (superseded-by-companion? l there)))
+                have
+                (conj have l))))
           []
-          (sort-by (comp - words-said) recorded)))
+          (sort-by (juxt #(if (:companion %) 0 1) (comp - words-said)) recorded)))
 
 (defn fill
   "A clip's lines: `recorded` (from-recorders) and, of the camera's own `lines`, those no recorder heard (no recorded
-  line at that moment) or that say something else than the recorders there (kept beside them, marked :also).
-  In order of start."
+  line at that moment) or that say something else than the recorders there (kept beside them, marked :also). When a
+  camera has a companion transcript at a moment a recorder doesn't, the companion wins over the recorder's garbled
+  `multi` line; likewise a recorder's companion suppresses a camera's garbled `multi` line. In order of start."
   [lines recorded]
-  (->> lines
-       (keep (fn [l]
-               (let [there (filter #(overlaps? l %) recorded)]
-                 (cond
-                   (empty? there) l
-                   (said-there? l there) nil
-                   :else (assoc l :also true)))))
-       (concat recorded)
-       (sort-by (juxt :start :end))
-       vec))
+  (let [cam-comps (filter :companion lines)
+        recorded' (if (seq cam-comps)
+                    (remove (fn [r]
+                              (let [there (filter #(overlaps? r %) cam-comps)]
+                                (and (seq there) (superseded-by-companion? r there))))
+                            recorded)
+                    recorded)]
+    (->> lines
+         (keep (fn [l]
+                 (let [there (filter #(overlaps? l %) recorded')]
+                   (cond
+                     (empty? there) l
+                     (or (said-there? l there) (superseded-by-companion? l there)) nil
+                     :else (assoc l :also true)))))
+         (concat recorded')
+         (sort-by (juxt :start :end))
+         vec)))
+
+(defn- covered?
+  "Whether cue `c` falls inside any `[start end]` stretch of `covers` (same midpoint rule as Black Box's engine)."
+  [c covers]
+  (when (seq covers)
+    (let [mid (/ (+ (double (or (:start c) 0)) (double (or (:end c) 0))) 2.0)]
+      (boolean (some (fn [[a b]] (<= a mid b)) covers)))))
+
+(defn- parse-words [q]
+  (mapv (fn [[w s e]] [w (tc/round-to (or s (:start q)) 2) (tc/round-to (or e s (:end q)) 2)])
+        (json/parse-string (:words q))))
+
+(defn- build-line
+  [id q lang en person words companion?]
+  (cond-> (array-map :id id :start (:start q) :end (:end q) :text (:text q)
+                     :speaker (:speaker q)
+                     :lang lang
+                     :en en
+                     :person person
+                     :words words)
+    companion? (assoc :companion true)
+    (scripts/mismatch? lang (:text q)) (assoc :script_mismatch true)))
 
 (defn- lines-of
   "Every line of transcript row `t` ({:id :rel :version :json_sha256}): {:id :start :end :text :speaker :lang :en
-  :person :words [[w s e]]}. `en` is the English of a line said in another language (Black Box's translation), `lang`
-  what it was said in when known, `person` who said it when Black Box named the voice (`voices`)."
+  :person :words [[w s e]]}. Companion transcripts (`deepgram/nova-3-<lang>`, etc.) replace the main transcript's
+  lines inside their `covers`, carrying their own text, words, language and English translation. For lines without a
+  companion, the translation's `lang` takes precedence over `multi`'s cue language, and wrong-script text is flagged
+  with `:script_mismatch true`."
   [path voices t]
-  (let [english (translations/for-transcript path (:json_sha256 t))]
-    (mapv (fn [q]
-            (let [words (mapv (fn [[w s e]] [w (tc/round-to (or s (:start q)) 2) (tc/round-to (or e s (:end q)) 2)])
-                              (json/parse-string (:words q)))]
-              (array-map :id (:id q) :start (:start q) :end (:end q) :text (:text q)
-                         :speaker (:speaker q)
-                         :lang (or (:language q) (get-in english [(:n q) :lang]) (when english "en"))
-                         :en (get-in english [(:n q) :en])
-                         :person (get voices [(:rel t) (:version t) (:json_sha256 t) (:speaker q)])
-                         :words words)))
-          (db/query path "SELECT id, n, start, end, text, speaker, language, words FROM cues WHERE transcript_id = :t
-                          ORDER BY n;"
-                    {:t (:id t)}))))
+  (let [english (translations/for-transcript path (:json_sha256 t))
+        comps (index/companions-for path (:version t) (:rel t) (:json_sha256 t))
+        all-covers (vec (mapcat :covers comps))
+        clip (ids/clip (:rel t))
+        main-lines (vec
+                    (for [q (db/query path "SELECT id, n, start, end, text, speaker, language, words FROM cues
+                                            WHERE transcript_id = :t ORDER BY n;"
+                                      {:t (:id t)})
+                          :when (not (covered? q all-covers))
+                          :let [lang (or (scripts/normalize-lang (get-in english [(:n q) :lang]))
+                                         (scripts/normalize-lang (:language q))
+                                         (when english "en"))]]
+                      (build-line (:id q) q lang (get-in english [(:n q) :en])
+                                  (get voices [(:rel t) (:version t) (:json_sha256 t) (:speaker q)])
+                                  (parse-words q) false)))
+        comp-lines (vec
+                    (for [cp comps
+                          :let [comp-en (translations/for-transcript path (:json_sha256 cp))
+                                comp-lang (scripts/normalize-lang (:language cp))]
+                          q (:cues cp)
+                          :let [lang (or (scripts/normalize-lang (get-in comp-en [(:n q) :lang]))
+                                         (scripts/normalize-lang (:language q))
+                                         comp-lang)]]
+                      (build-line (str clip "." (or lang comp-lang "c") "." (:n q))
+                                  q lang (get-in comp-en [(:n q) :en])
+                                  (get voices [(:rel t) (:version cp) (:json_sha256 cp) (:speaker q)])
+                                  (parse-words q) true)))]
+    (if (seq comp-lines)
+      (vec (sort-by (juxt :start :end) (concat main-lines comp-lines)))
+      main-lines)))
 
 (defn- on-camera
   "Recorder line `l` on the camera's time by `pair`, marked with the recorder it came from; nil outside the time the
@@ -152,5 +216,5 @@
     (let [voices (people/voice-names path)
           own (lines-of path voices t)
           recs (if (and (:source_sha256 t) (sync/available? path)) (recorders path voices version t) [])]
-      {:lines (fill own (from-recorders (mapcat :lines recs)))
+      {:lines (mapv #(dissoc % :companion) (fill own (from-recorders (mapcat :lines recs))))
        :recorders (mapv #(str (fs/file-name (:recorder_rel (:pair %)))) recs)})))

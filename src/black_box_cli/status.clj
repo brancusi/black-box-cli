@@ -158,6 +158,7 @@
   [meta opts]
   (let [p (fn [& xs] (apply fs/path meta xs))]
     [{:source "transcripts" :dir (p "transcripts" (archive/version-of opts))
+      :extra-dirs (mapv :tree (index/companion-trees meta (archive/version-of opts)))
       :published (fs/directory? (p "transcripts" (archive/version-of opts)))}
      {:source "frames" :dir (p "embeddings" frames/label) :published (fs/exists? (p "embeddings" frames/marker))}
      {:source "people" :dir (p "people") :published (fs/exists? (p "people" people/marker))}
@@ -183,10 +184,11 @@
   [meta opts index-path]
   (let [record (record-path index-path)
         recorded (fs/exists? record)]
-    (mapv (fn [{:keys [dir published] :as s}]
-            (assoc s
-                   :pending (when recorded (if published (count-files dir "-cnewer" record) 0))
-                   :offline (if published (count-files dir "-flags" "+dataless") 0)))
+    (mapv (fn [{:keys [dir extra-dirs published] :as s}]
+            (let [dirs (cons dir extra-dirs)]
+              (assoc s
+                     :pending (when recorded (if published (reduce + (map #(count-files % "-cnewer" record) dirs)) 0))
+                     :offline (if published (reduce + (map #(count-files % "-flags" "+dataless") dirs)) 0))))
           (sources meta opts))))
 
 ;; ------------------------------------------------------------------------------------------------ keeping it up to date
@@ -217,6 +219,8 @@
           ctx (assoc ctx :opts (select-keys opts [:transcripts]))]
       (cond
         missing (build! ctx true)
+
+        (not (index/reusable? path)) (build! ctx false)
 
         (nil? record) (build! ctx false)
 

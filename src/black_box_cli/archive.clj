@@ -376,13 +376,28 @@
 
        :else (first rows)))))
 
+(defn- covered-cue? [c covers]
+  (when (seq covers)
+    (let [mid (/ (+ (double (or (:start c) 0)) (double (or (:end c) 0))) 2.0)]
+      (boolean (some (fn [[a b]] (<= a mid b)) covers)))))
+
 (defn transcript-cmd
   "`blackbox transcript <file>`."
   [{:keys [meta opts args] :as ctx}]
   (let [path (index/require-index! ctx)
         t (find-file path opts (:file args))
-        lines (db/query path "SELECT id, start, speaker, text FROM cues WHERE transcript_id = :t ORDER BY n;"
-                        {:t (:id t)})
+        main-lines (db/query path "SELECT id, start, end, speaker, text FROM cues WHERE transcript_id = :t ORDER BY n;"
+                             {:t (:id t)})
+        comps (index/companions-for path (:version t) (:rel t) (:json_sha256 t))
+        lines (if (seq comps)
+                (let [all-covers (vec (mapcat :covers comps))
+                      clip (ids/clip (:rel t))
+                      kept (remove #(covered-cue? % all-covers) main-lines)
+                      added (for [cp comps q (:cues cp)]
+                              {:id (str clip "." (or (:language q) (:language cp) "c") "." (:n q))
+                               :start (:start q) :end (:end q) :speaker (:speaker q) :text (:text q)})]
+                  (vec (sort-by (juxt :start :end) (concat kept added))))
+                main-lines)
         shown (if (:full opts) lines (take (:limit opts) lines))]
     [(array-map :file (array-map :name (:source_name t)
                                  :rel (:rel t)

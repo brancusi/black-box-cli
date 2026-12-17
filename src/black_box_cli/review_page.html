@@ -15,8 +15,8 @@
   --danger: #a12b22; color-scheme: light;
   --video: #0e0e0d; --video-fg: #e8e3d9; --video-dim: #9a948a; --video-line: #3a3731;
   --font-mono: "Geist Mono", "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
-  --font-brand: "Archivo", "Helvetica Neue", Arial, sans-serif;
-  --font-read: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+  --font-brand: "Archivo", "Helvetica Neue", Arial, "Noto Sans Armenian", "Mshtakan", sans-serif;
+  --font-read: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, "Noto Sans Armenian", "Mshtakan", sans-serif;
   --range: rgba(212, 161, 42, .14);
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
@@ -184,7 +184,32 @@ body.m-spoken .lines .said { margin: 0; padding: 0; border: 0; font-size: 14px; 
 body.m-spoken .lines .said .ln.now { color: var(--ink); }
 .lines .cw.out { opacity: .45; }
 .card:not(:hover) .lines .now { background: none; box-shadow: none; }
-.lang { display: inline-block; font-size: 10px; line-height: 14px; letter-spacing: .04em; color: var(--faint); border: 1px solid var(--line); padding: 0 3px; margin-right: 6px; vertical-align: 1px; }
+.lang { display: inline-block; direction: ltr; unicode-bidi: isolate; font-family: var(--font-mono); font-size: 10px; line-height: 14px; letter-spacing: .04em; color: var(--faint); border: 1px solid var(--line); padding: 0 3px; margin-right: 6px; vertical-align: 1px; }
+/* Per-language typography and writing direction (local system fonts only; no network). */
+[lang]:not(html) { unicode-bidi: isolate; }
+:lang(hy) { font-family: "Noto Sans Armenian", "Mshtakan", ".SF Armenian", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; direction: ltr; }
+:lang(ar), :lang(fa), :lang(ur), :lang(ps), :lang(sd), :lang(ckb), :lang(ug) { font-family: "Geeza Pro", "Noto Naskh Arabic", "Al Nile", "Damascus", -apple-system, sans-serif; direction: rtl; }
+:lang(he), :lang(iw), :lang(yi) { font-family: "Arial Hebrew", "Noto Sans Hebrew", -apple-system, sans-serif; direction: rtl; }
+:lang(ka) { font-family: "Noto Sans Georgian", -apple-system, sans-serif; direction: ltr; }
+:lang(el) { font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Noto Sans", Arial, sans-serif; direction: ltr; }
+:lang(ru), :lang(uk), :lang(bg), :lang(be), :lang(mk), :lang(sr), :lang(kk), :lang(ky), :lang(mn), :lang(tg) { font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Noto Sans", Arial, sans-serif; direction: ltr; }
+:lang(zh), :lang(yue) { font-family: "PingFang SC", "PingFang TC", "Hiragino Sans GB", "Noto Sans SC", -apple-system, sans-serif; direction: ltr; }
+:lang(ja) { font-family: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", -apple-system, sans-serif; direction: ltr; }
+:lang(ko) { font-family: "Apple SD Gothic Neo", "Noto Sans KR", -apple-system, sans-serif; direction: ltr; }
+:lang(hi), :lang(mr), :lang(ne), :lang(sa) { font-family: "Kohinoor Devanagari", "Noto Sans Devanagari", -apple-system, sans-serif; direction: ltr; }
+:lang(bn), :lang(as) { font-family: "Kohinoor Bangla", "Noto Sans Bengali", -apple-system, sans-serif; direction: ltr; }
+:lang(pa) { font-family: "Mukta Mahee", "Gurmukhi MN", "Noto Sans Gurmukhi", -apple-system, sans-serif; direction: ltr; }
+:lang(gu) { font-family: "Kohinoor Gujarati", "Noto Sans Gujarati", -apple-system, sans-serif; direction: ltr; }
+:lang(ta) { font-family: "Tamil Sangam MN", "Noto Sans Tamil", -apple-system, sans-serif; direction: ltr; }
+:lang(te) { font-family: "Kohinoor Telugu", "Noto Sans Telugu", -apple-system, sans-serif; direction: ltr; }
+:lang(kn) { font-family: "Kannada Sangam MN", "Noto Sans Kannada", -apple-system, sans-serif; direction: ltr; }
+:lang(ml) { font-family: "Malayalam Sangam MN", "Noto Sans Malayalam", -apple-system, sans-serif; direction: ltr; }
+:lang(th) { font-family: "Thonburi", "Noto Sans Thai", -apple-system, sans-serif; direction: ltr; }
+:lang(lo) { font-family: "Lao Sangam MN", "Noto Sans Lao", -apple-system, sans-serif; direction: ltr; }
+:lang(my) { font-family: "Myanmar Sangam MN", "Noto Sans Myanmar", -apple-system, sans-serif; direction: ltr; }
+:lang(km) { font-family: "Khmer Sangam MN", "Noto Sans Khmer", -apple-system, sans-serif; direction: ltr; }
+:lang(am), :lang(ti) { font-family: "Kefa", "Noto Sans Ethiopic", -apple-system, sans-serif; direction: ltr; }
+.mismatch { font-style: italic; color: var(--faint); font-family: var(--font-read); direction: ltr; }
 /* A line said in another language: its English on top, what was said word for word under it (what the cut follows).
    The switch in the transcript's head shows English, both, or only what was said. */
 .tr { color: var(--ink); }
@@ -293,9 +318,9 @@ button:focus, video:focus, [tabindex]:focus { outline: none; }
 .track .span { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--ink) 12%, transparent); border-left: 2px solid var(--ink); border-right: 2px solid var(--ink); pointer-events: none; }
 .track .span[hidden] { display: none; }
 .track .span span { position: absolute; top: calc(100% + 4px); left: 50%; transform: translateX(-50%); white-space: nowrap; font: 11px/16px var(--font-mono); color: var(--ink); padding: 1px 6px; background: var(--surface); border: 1px solid var(--line-strong); }
-.track .hov { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--line-strong); pointer-events: none; }
+.track .hov { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--line-strong); pointer-events: none; font-family: var(--font-mono); }
 .track .hov span { position: absolute; bottom: calc(100% + 6px); left: 0; white-space: nowrap; max-width: min(480px, 90vw); overflow: hidden; text-overflow: ellipsis;
-  font: 12px/18px var(--font-mono); padding: 1px 7px; background: var(--ink); color: var(--ground); }
+  font-size: 12px; line-height: 18px; padding: 1px 7px; background: var(--ink); color: var(--ground); }
 .player .ctl { display: flex; align-items: center; gap: 4px; height: 38px; padding: 0 6px; border-top: 1px solid var(--line); }
 .pbtn { display: grid; place-items: center; min-width: 32px; height: 30px; padding: 0 6px; border: 0; background: none; color: var(--muted); cursor: pointer; font: 700 11px/1 var(--font-mono); letter-spacing: .04em; }
 .pbtn:hover { color: var(--ink); background: var(--surface); }
@@ -374,9 +399,9 @@ html:has(body.in-detail) { overflow: hidden; }
 .cue-i.rev { border-color: var(--green); color: var(--green); }
 /* the time between two shots: one width for all, its length written on the line */
 /* captions: what's said, in the review's language */
-.cap { position: absolute; z-index: 2; padding: 0 5%; text-align: center; text-wrap: balance; pointer-events: none; transform: translateY(-100%); }
+.cap { position: absolute; z-index: 2; padding: 0 5%; text-align: center; text-wrap: balance; pointer-events: none; transform: translateY(-100%); font-family: var(--font-brand); }
 /* each line on its own tight plate: the page's ground, its sans, its ink */
-.cap span { display: inline; padding: 3px 9px; font: 500 15px/1.75 var(--font-brand); letter-spacing: .005em; color: #f2eee4;
+.cap span { display: inline; padding: 3px 9px; font-weight: 500; font-size: 15px; line-height: 1.75; letter-spacing: .005em; color: #f2eee4;
   background: rgba(20, 19, 16, .86); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .cap[hidden] { display: none; }
 .d-left { position: relative; }
@@ -697,36 +722,124 @@ header.top .langs button { padding: 0 10px; }
   };
   // The review's language (`review new --language`, en unless said): a line said in another is marked, and shows its
   // English first, what was said under it (Black Box translates into English).
-  var HOME = D.read_in || D.language || "en"; // the editor's language (reviews made before read_in say language)
+  var baseLang = function (code) {
+    if (!code || typeof code !== "string") return "";
+    var s = code.trim().toLowerCase().split(/[-_]/)[0];
+    return /^[a-z]{2,3}$/.test(s) ? s : "";
+  };
+  var RTL_LANGS = { ar: 1, ckb: 1, dv: 1, fa: 1, he: 1, iw: 1, ps: 1, sd: 1, ug: 1, ur: 1, yi: 1 };
+  var dirOf = function (code) { return RTL_LANGS[baseLang(code)] ? "rtl" : "ltr"; };
+  var langAttrs = function (code) {
+    var bl = baseLang(code);
+    return bl ? ' lang="' + esc(bl) + '" dir="' + dirOf(bl) + '" translate="no"' : "";
+  };
+  // Catch wrong-script source text for every language (e.g. Arabic/Persian script on a line flagged Armenian, from
+  // an older review.json or a companion transcript not indexed yet).
+  var SCRIPT_RE = {
+    latin: /[A-Za-z\u00C0-\u024F\u1E00-\u1EFF]/,
+    armenian: /[\u0531-\u0556\u0561-\u0587\uFB13-\uFB17]/,
+    arabic: /[\u0620-\u064A\u066E-\u06D3\u06D5\u06EE-\u06EF\u06FA-\u06FC\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/,
+    hebrew: /[\u05D0-\u05EA\u05F0-\u05F2\uFB1D-\uFB4F]/,
+    greek: /[\u0370-\u03FF\u1F00-\u1FFF]/,
+    cyrillic: /[\u0400-\u04FF\u0500-\u052F]/,
+    georgian: /[\u10A0-\u10FF\u1C90-\u1CBF\u2D00-\u2D2F]/,
+    devanagari: /[\u0900-\u097F]/,
+    bengali: /[\u0980-\u09FF]/,
+    gurmukhi: /[\u0A00-\u0A7F]/,
+    gujarati: /[\u0A80-\u0AFF]/,
+    tamil: /[\u0B80-\u0BFF]/,
+    telugu: /[\u0C00-\u0C7F]/,
+    kannada: /[\u0C80-\u0CFF]/,
+    malayalam: /[\u0D00-\u0D7F]/,
+    thai: /[\u0E00-\u0E7F]/,
+    lao: /[\u0E80-\u0EFF]/,
+    myanmar: /[\u1000-\u109F]/,
+    khmer: /[\u1780-\u17FF]/,
+    ethiopic: /[\u1200-\u137F]/,
+    hangul: /[\uAC00-\uD7AF\u1100-\u11FF\u3130-\u318F]/,
+    kana: /[\u3040-\u30FF\u31F0-\u31FF]/,
+    han: /[\u3400-\u4DBF\u4E00-\u9FFF]/
+  };
+  var NON_LATIN_SCRIPTS = Object.keys(SCRIPT_RE).filter(function (k) { return k !== "latin"; });
+  var LANG_SCRIPTS = {
+    hy: ["armenian"],
+    ar: ["arabic"], fa: ["arabic"], ur: ["arabic"], ps: ["arabic"], sd: ["arabic"], ckb: ["arabic"], ug: ["arabic"],
+    he: ["hebrew"], iw: ["hebrew"], yi: ["hebrew"],
+    el: ["greek"], ka: ["georgian"],
+    ru: ["cyrillic"], uk: ["cyrillic"], bg: ["cyrillic"], be: ["cyrillic"], mk: ["cyrillic"], kk: ["cyrillic"],
+    ky: ["cyrillic"], mn: ["cyrillic"], tg: ["cyrillic"],
+    sr: ["cyrillic", "latin"], bs: ["latin", "cyrillic"], uz: ["latin", "cyrillic"], az: ["latin", "cyrillic", "arabic"],
+    hi: ["devanagari"], mr: ["devanagari"], ne: ["devanagari"], sa: ["devanagari"],
+    bn: ["bengali"], as: ["bengali"], pa: ["gurmukhi", "arabic"], gu: ["gujarati"],
+    ta: ["tamil"], te: ["telugu"], kn: ["kannada"], ml: ["malayalam"],
+    th: ["thai"], lo: ["lao"], my: ["myanmar"], km: ["khmer"],
+    am: ["ethiopic"], ti: ["ethiopic"],
+    ko: ["hangul", "han"], ja: ["kana", "han"], zh: ["han"], yue: ["han"]
+  };
+  "af ca cs cy da de en es et eu fi fr ga gl hr hu id is it lt lv ms mt nl nn no pl pt ro sk sl sq sv sw tl tr vi xh zu"
+    .split(" ").forEach(function (c) { LANG_SCRIPTS[c] = ["latin"]; });
+  function scriptMismatch(l) {
+    if (!l) return false;
+    if (l.script_mismatch) return true;
+    var expected = LANG_SCRIPTS[baseLang(l.lang)], text = l.text || "";
+    if (!expected || !text) return false;
+    for (var i = 0; i < expected.length; i++) {
+      if (SCRIPT_RE[expected[i]].test(text)) return false;
+    }
+    for (var j = 0; j < NON_LATIN_SCRIPTS.length; j++) {
+      var s = NON_LATIN_SCRIPTS[j];
+      if (expected.indexOf(s) < 0 && SCRIPT_RE[s].test(text)) return true;
+    }
+    return false;
+  }
+  var HOME = baseLang(D.read_in || D.language || "en") || "en"; // the editor's language (reviews made before read_in say language)
   var names = (function () { try { return new Intl.DisplayNames(["en"], { type: "language" }); } catch (e) { return null; } })();
-  var langName = function (code) { var n = null; try { n = names && names.of(code); } catch (e) {} return n && n !== code ? n : code.toUpperCase(); };
-  var foreign = function (l) { return !!(l.lang && l.lang !== HOME); };
+  var langName = function (code) { var bl = baseLang(code) || String(code || ""); var n = null; try { n = names && names.of(bl); } catch (e) {} return n && n !== bl ? n : bl.toUpperCase(); };
+  var mismatchNote = function (l) {
+    return "Spoken " + langName(l.lang) + " transcript unavailable (wrong script in source — run blackbox index)";
+  };
+  var foreign = function (l) { var bl = baseLang(l.lang); return !!(bl && bl !== HOME); };
   var enOf = function (l) { return HOME === "en" && foreign(l) && l.en ? l.en : null; };
   // What a clip is said in, when most of its lines whose language is known are in another than the review's: the
   // commonest of those; else null.
   var clipLang = function (lines) {
-    var known = lines.filter(function (l) { return l.lang; }), other = known.filter(foreign), n = {};
+    var known = lines.filter(function (l) { return baseLang(l.lang); }), other = known.filter(foreign), n = {};
     if (!known.length || other.length * 2 <= known.length) return null;
-    other.forEach(function (l) { n[l.lang] = (n[l.lang] || 0) + 1; });
+    other.forEach(function (l) { var bl = baseLang(l.lang); n[bl] = (n[bl] || 0) + 1; });
     return Object.keys(n).sort(function (a, b) { return n[b] - n[a]; })[0];
   };
   var spoken = function (l, inner) {
-    if (!foreign(l)) return inner;
-    return '<span class="' + (enOf(l) ? "under" : "") + '" lang="' + esc(l.lang) + '" translate="no"><span class="lang">' +
-           esc(l.lang.toUpperCase()) + "</span>" + inner + "</span>";
+    var bl = baseLang(l.lang);
+    if (scriptMismatch(l)) {
+      return '<span class="' + (enOf(l) ? "under " : "") + 'mismatch" lang="en" dir="ltr">' +
+             (foreign(l) ? '<span class="lang">' + esc(bl.toUpperCase()) + "</span>" : "") +
+             esc(mismatchNote(l)) + "</span>";
+    }
+    if (foreign(l)) {
+      return '<span class="' + (enOf(l) ? "under" : "") + '"' + langAttrs(bl) + '><span class="lang">' +
+             esc(bl.toUpperCase()) + "</span>" + inner + "</span>";
+    }
+    return bl ? "<span" + langAttrs(bl) + ">" + inner + "</span>" : inner;
   };
   // A caption: the line being said at `t` in `rel`, in the review's language (its English when it was said in another).
   var capsOn = true; try { capsOn = localStorage.getItem("bb-caps") !== "off"; } catch (e) {}
-  function capText(el, said) {
-    if (el.dataset.said !== said) { el.dataset.said = said; el.innerHTML = said ? "<span>" + esc(said) + "</span>" : ""; }
-    el.hidden = !said;
+  function capText(el, cap) {
+    var key = cap && cap.text ? (cap.lang || "") + "|" + cap.text : "";
+    if (el.dataset.said !== key) {
+      el.dataset.said = key;
+      el.innerHTML = cap && cap.text ? "<span" + langAttrs(cap.lang) + ">" + esc(cap.text) + "</span>" : "";
+    }
+    el.hidden = !key;
   }
   function capAt(rel, t) {
     var ls = (D.files[rel] || {}).lines || [], best = null;
     for (var i = 0; i < ls.length; i++) { if (ls[i].start <= t + 0.05) best = ls[i]; else break; }
-    return best && t <= best.end + 0.4 ? (enOf(best) || best.text || "") : "";
+    if (!best || t > best.end + 0.4) return null;
+    if (enOf(best)) return { text: enOf(best), lang: "en" };
+    if (scriptMismatch(best)) return null;
+    return best.text ? { text: best.text, lang: baseLang(best.lang) } : null;
   }
-  var english = function (l) { return enOf(l) ? '<span class="tr">' + esc(enOf(l)) + "</span>" : ""; };
+  var english = function (l) { return enOf(l) ? '<span class="tr" lang="en" dir="ltr">' + esc(enOf(l)) + "</span>" : ""; };
   var LANGS = ["en", "both", "spoken"], langMode = "both";
   try { var lm = localStorage.getItem("bb-lang"); if (LANGS.indexOf(lm) >= 0) langMode = lm; } catch (e) {}
   function setLang(m) {
@@ -776,17 +889,36 @@ header.top .langs button { padding: 0 10px; }
   // timed; outside the in and out, faint). Each line and word carries its time, for the highlight as the mouse moves.
   function snippet(r, lines) {
     if (!lines.length) return '<p class="none">No words in this clip.</p>';
-    var tr = lines.some(enOf), said = lines.filter(foreign)[0];
-    var span = function (l, inner) { return '<span class="ln" data-s="' + l.start + '" data-e="' + l.end + '">' + inner + "</span>"; };
-    var read = lines.map(function (l) { return span(l, esc(enOf(l) || l.text)); }).join(" ");
-    var words = lines.map(function (l) {
-      return span(l, (l.words && l.words.length ? l.words : [[l.text, l.start, l.end]]).map(function (w) {
-        return '<span class="cw' + (w[2] <= r.start || w[1] >= r.end ? " out" : "") + '" data-s="' + w[1] + '">' + esc(w[0]) + "</span>";
-      }).join(" "));
+    var tr = lines.some(enOf);
+    var langCounts = {};
+    lines.forEach(function (l) {
+      var bl = baseLang(l.lang);
+      if (bl && bl !== HOME && (!tr || enOf(l))) langCounts[bl] = (langCounts[bl] || 0) + 1;
+    });
+    var trLangs = Object.keys(langCounts).sort(function (a, b) { return langCounts[b] - langCounts[a]; });
+    var primaryLang = trLangs[0] || (function () { var f = lines.filter(foreign)[0]; return f ? baseLang(f.lang) : ""; })();
+    var multiLang = trLangs.length > 1;
+    var span = function (l, inner, lang, cls) {
+      return '<span class="ln' + (cls ? " " + cls : "") + '" data-s="' + l.start + '" data-e="' + l.end + '"' +
+             langAttrs(lang) + ">" + inner + "</span>";
+    };
+    var read = lines.map(function (l) {
+      if (enOf(l)) return span(l, esc(enOf(l)), "en");
+      if (scriptMismatch(l)) return span(l, esc(mismatchNote(l)), "en", "mismatch");
+      return span(l, esc(l.text), baseLang(l.lang));
     }).join(" ");
-    return (tr ? '<div class="from">Translated from ' + esc(langName(said.lang)) + "</div>" : "") + '<p class="read">' + read + "</p>" +
-           '<p class="said' + (tr ? "" : " same") + '"' + (said ? ' lang="' + esc(said.lang) + '" translate="no"' : "") + ">" +
-           (said ? '<span class="lang">' + esc(said.lang.toUpperCase()) + "</span>" : "") + words + "</p>";
+    var words = lines.map(function (l) {
+      var bl = baseLang(l.lang);
+      var tag = multiLang && foreign(l) ? '<span class="lang">' + esc(bl.toUpperCase()) + "</span>" : "";
+      if (scriptMismatch(l)) return span(l, tag + esc(mismatchNote(l)), "en", "mismatch");
+      return span(l, tag + (l.words && l.words.length ? l.words : [[l.text, l.start, l.end]]).map(function (w) {
+        return '<span class="cw' + (w[2] <= r.start || w[1] >= r.end ? " out" : "") + '" data-s="' + w[1] + '">' + esc(w[0]) + "</span>";
+      }).join(" "), bl);
+    }).join(" ");
+    return (tr && trLangs.length ? '<div class="from">Translated from ' + esc(trLangs.map(langName).join(", ")) + "</div>" : "") +
+           '<p class="read">' + read + "</p>" +
+           '<p class="said' + (tr ? "" : " same") + '"' + (primaryLang && !multiLang ? langAttrs(primaryLang) : "") + ">" +
+           (primaryLang && !multiLang ? '<span class="lang">' + esc(primaryLang.toUpperCase()) + "</span>" : "") + words + "</p>";
   }
   // The line (and word) being said at `t`, lit in a card's snippet, and scrolled into view in it when `follow` (the
   // mouse is on the picture, not reading the words); t null clears them.
@@ -1220,7 +1352,8 @@ header.top .langs button { padding: 0 10px; }
     dv.currentTime = startAt;
     words = []; var html = [], spk = null, recs = f.recorders || [];
     f.lines.forEach(function (l, i) {
-      var ws = (l.words && l.words.length ? l.words : [[l.text, l.start, l.end]]).map(function (w) {
+      var bad = scriptMismatch(l);
+      var ws = bad ? [] : (l.words && l.words.length ? l.words : [[l.text, l.start, l.end]]).map(function (w) {
         var k = words.length; words.push({ s: w[1], e: w[2], k: k, cue: i });
         return '<span class="w" data-k="' + k + '">' + esc(w[0]) + "</span>";
       });
@@ -1241,7 +1374,7 @@ header.top .langs button { padding: 0 10px; }
     });
 
     // what the file is said in, when any of it isn't the review's language
-    var by = {}; f.lines.forEach(function (l) { if (l.lang) by[l.lang] = (by[l.lang] || 0) + 1; });
+    var by = {}; f.lines.forEach(function (l) { var bl = baseLang(l.lang); if (bl) by[bl] = (by[bl] || 0) + 1; });
     var said = f.lines.some(foreign) ? [Object.keys(by).sort(function (a, b) { return by[b] - by[a]; })
       .map(function (g) { return langName(g) + " " + by[g]; }).join(", ") + " lines"] : [];
     // the recorders heard with it (Black Box's sync map): their text is the clip's, the camera's own only where they
@@ -1466,7 +1599,7 @@ header.top .langs button { padding: 0 10px; }
     });
     var show = function (tm) {
       bar.style.width = (100 * tm / (g.duration || 1)) + "%"; when.textContent = fmt(tm) + " / " + fmt(g.duration);
-      var said = capsOn ? capAt(g.rel, tm) : ""; capText(cap, said);
+      var said = capsOn ? capAt(g.rel, tm) : null; capText(cap, said);
     };
     v.addEventListener("timeupdate", function () { if (g && !v.paused && !seeking) { t = v.currentTime; show(t); } });
     var place = function () {
@@ -1705,9 +1838,9 @@ header.top .langs button { padding: 0 10px; }
     if (ph) ph.style.left = Math.min(100, 100 * dv.currentTime / d) + "%";
   }
   function showCap() {
-    var el = $("d-cap"), said = capsOn && cur !== null ? capAt(clipBy[cur].rel, dv.currentTime) : "";
+    var el = $("d-cap"), said = capsOn && cur !== null ? capAt(clipBy[cur].rel, dv.currentTime) : null;
     capText(el, said);
-    if (said) { el.style.left = dv.offsetLeft + "px"; el.style.width = dv.offsetWidth + "px"; el.style.top = (dv.offsetTop + dv.offsetHeight - 14) + "px"; }
+    if (said && said.text) { el.style.left = dv.offsetLeft + "px"; el.style.width = dv.offsetWidth + "px"; el.style.top = (dv.offsetTop + dv.offsetHeight - 14) + "px"; }
   }
   dv.addEventListener("seeked", function () { showCap(); hereMark(); if (cur !== null) $("d-head").style.left = (100 * dv.currentTime / durNow()) + "%"; });
   window.addEventListener("resize", showCap);
@@ -1867,7 +2000,11 @@ header.top .langs button { padding: 0 10px; }
       // the bubble says the line under the mouse (the time where nothing is said), and stays inside the timeline
       var x = e.clientX - b.left, tip = hov.firstChild;
       hov.hidden = false; hov.style.left = x + "px";
-      tip.textContent = l ? (enOf(l) || l.text) : fmt(t);
+      var tipEn = l && enOf(l), tipBad = l && !tipEn && scriptMismatch(l);
+      tip.textContent = l ? (tipEn || (tipBad ? fmt(t) : l.text)) : fmt(t);
+      var tipLang = tipEn ? "en" : (l && !tipBad ? baseLang(l.lang) : "");
+      if (tipLang) { tip.setAttribute("lang", tipLang); tip.setAttribute("dir", dirOf(tipLang)); }
+      else { tip.removeAttribute("lang"); tip.removeAttribute("dir"); }
       var w = tip.offsetWidth, left = Math.max(0, Math.min(b.width - w, x - w / 2));
       tip.style.transform = "translateX(" + (left - x) + "px)";
       if (drag) {
@@ -2290,14 +2427,28 @@ header.top .langs button { padding: 0 10px; }
   if (SERVER) {
     // One review server serves every review; when it isn't running, this page waits for it and carries on.
     var lost = false, cli = null, updated = false;
+    var SEEN_CLI_KEY = "bb-cli-version";
+    var prevCli = null; try { prevCli = localStorage.getItem(SEEN_CLI_KEY); } catch (e) {}
     var ping = function () {
       fetch("api/ping?t=" + encodeURIComponent(TOKEN), { method: "POST" }).then(function (r) {
         if (!r.ok) throw new Error(r.status);
         // the server moves to a blackbox installed after it started: this page is the old one's until it's reloaded
         var v = r.headers.get("x-blackbox-cli");
         if (lost) { lost = false; status("Reconnected to the review server.", "ok"); if (unsaved) save(); }
-        if (v && !cli) cli = v;
-        if (v && v !== cli && !updated) { updated = true; toast("blackbox " + v + " is installed", "Reload this page for it; your selection is kept.", "ok", 3600000); }
+        if (v && !cli) {
+          cli = v;
+          if (prevCli && prevCli !== v && !updated) {
+            updated = true;
+            toast("Updated to blackbox " + v, "New CLI version is active. In any open agent session, say \"reload skills\" so it picks up the new details.", "ok", 20000);
+          }
+          try { localStorage.setItem(SEEN_CLI_KEY, v); } catch (e) {}
+        }
+        if (v && v !== cli && !updated) {
+          updated = true;
+          try { localStorage.setItem(SEEN_CLI_KEY, v); } catch (e) {}
+          toast("blackbox " + v + " is installed", "Reload this page for the new version (your selection is kept). In any open agent session, say \"reload skills\" so it picks up the new details.", "ok", 3600000);
+          toastActions([["Reload page", function () { location.reload(); }, true]]);
+        }
       }).catch(function () {
         if (!lost) { lost = true; status("The review server isn't running: ask your agent to run `blackbox review open " + D.id + "`. This page reconnects by itself.", "err"); }
       });
