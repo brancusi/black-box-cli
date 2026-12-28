@@ -3,6 +3,8 @@
   up to date themselves, one build runs at a time, and `index --progress` reports on stderr."
   (:require
    [babashka.fs :as fs]
+   [black-box-cli.out :as out]
+   [black-box-cli.proxies :as proxies]
    [black-box-cli.status :as status]
    [black-box-cli.support :as s]
    [cheshire.core :as json]
@@ -50,7 +52,8 @@
               ["prints" "ok" "3 voices, 4 faces"] ["sync" "ok" "1 days, 1 pairs"] ["shots" "ok" "5 shots in 3 clips"]
               ["photos" "none" "none: media_meta has no photos folder"]
               ["probe" "ok" "5 files: 4 video, 1 audio"]
-              ["translations" "none" "none: media_meta has no translations folder"]]
+              ["translations" "none" "none: media_meta has no translations folder"]
+              ["proxies" "ok" "1 video, 0 audio, 0 photo, 1 available, 0 empty"]]
              (mapv (juxt :source :state :holds) (:sources st)))))
     (testing "the home view says it too"
       (is (= "ok" (-> (run) :index :health))))
@@ -124,5 +127,40 @@
     (is (= 0 exit))
     (is (str/starts-with? out "{") "stdout is still the one answer")
     (is (= "{\"stage\":\"transcripts\",\"state\":\"start\"}" (first lines)))
-    (is (= "{\"stage\":\"translations\",\"state\":\"done\"}" (last lines)))
-    (is (= 18 (count lines)))))
+    (is (= "{\"stage\":\"proxies\",\"state\":\"done\"}" (last lines)))
+    (is (= 20 (count lines)))))
+
+(deftest proxy-only-changes-refresh-the-index
+  (let [meta (copy-meta)
+        {:keys [run local]} (runner meta)
+        entry (fs/path meta "proxies" "media" "2026" "09" "16" "sound.wav")
+        record (fs/path local "search" "indexed.json")
+        inventory #(-> (slurp (str record)) (json/parse-string true) :proxy_days)
+        status #(first (filter (fn [r] (= "proxies" (:source r))) (:sources (run "status"))))]
+    (run "index")
+    (is (= ["video"] (mapv :kind (inventory))))
+    (spit (str entry) "invented")
+    (is (= ["stale" 1] ((juxt :state :pending) (status))))
+    (with-redefs [status/refresh-after-s 0]
+      (run "search" "marble")
+      (is (= ["audio" "video"] (mapv :kind (inventory))))
+      (is (= "ok" (:state (status))))
+      (fs/delete entry)
+      (is (= ["stale" 1] ((juxt :state :pending) (status))))
+      (run "search" "marble")
+      (is (= ["video"] (mapv :kind (inventory)))))))
+
+(deftest unavailable-or-empty-proxies-are-distinct-from-healthy-files
+  (let [meta (copy-meta)
+        {:keys [run]} (runner meta)
+        entry (fs/path meta "proxies" "media" "2026" "09" "16" "sound.wav")
+        proxy-row #(first (filter (fn [r] (= "proxies" (:source r))) (:sources (run "status"))))]
+    (with-redefs [proxies/listing (fn [& _] (out/fail! "proxy-inventory" "Unable to list proxies."))]
+      (is (= "Unable to list proxies." (:proxies (run "index"))))
+      (is (= ["incomplete" "Unable to list proxies."] ((juxt :state :holds) (proxy-row))))
+      (is (pos? (:total (run "search" "marble")))))
+    (is (= "stale" (:state (proxy-row))))
+    (spit (str entry) "")
+    (run "index")
+    (is (= "incomplete" (:health (run "status"))))
+    (is (str/includes? (:holds (proxy-row)) "1 empty"))))

@@ -50,6 +50,14 @@
   "skipped": 0
  },
  "translations": "none: media_meta has no translations folder",
+ "proxies": {
+  "video": 1,
+  "audio": 0,
+  "photo": 0,
+  "available": 1,
+  "online_only": 0,
+  "empty": 0
+ },
  "help": [
   "Skipped files are online-only or not transcripts; make media_meta available offline in Finder",
   "Run `blackbox` for what the index holds"

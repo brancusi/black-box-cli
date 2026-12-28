@@ -69,7 +69,7 @@
   (let [path (str path)]
     (or (some (fn [root]
                 (when (str/starts-with? path root)
-                  {:as :proxy :rel (str/replace (subs path (count root)) #"\.proxy\.mp4$" "")}))
+                  {:as :proxy :rel (str/replace (subs path (count root)) #"\.proxy\.(?:mp4|mov)$" "")}))
               proxy-roots)
         (when (str/starts-with? path video-source)
           {:as :original :rel (subs path (count video-source))})

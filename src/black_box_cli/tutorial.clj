@@ -31,13 +31,20 @@
     :punch "Every clip the studio shot, already on your Mac."
     :narration "It all lives on your Mac already: transcripts, proxies and picture search, brought down by Dropbox. Fast, and the NAS is never touched."
     :title "Start here: what's in the archive"
-    :what (str "Everything Black Box reads is already on your Mac, in Dropbox's media_meta: transcripts (English and "
-               "Italian), small proxies of every clip, picture search, shot logs and names. It never touches the NAS, "
-               "so it's fast and safe to use while others work.")
+    :what (str "Search uses this Mac’s synced transcripts, proxies, picture search, shot logs and names. "
+               "The server calendar shows which files still need processing. Review the cost and choose the dates "
+               "and media types before sending work to the server.")
     :ask ["What's in the archive?" "What did we film in October?" "Is everything up to date?"]
     :runs [["blackbox" "what's indexed (months, hours, files) and the latest edits"]
            ["blackbox footage --month 2026-10" "the files of a month: day, length, lines"]
            ["blackbox status" "the index's health, and anything Dropbox hasn't brought down yet"]
+           ["blackbox backfill calendar --month 2026-09" "check server coverage by day for video, recorder audio and photos"]
+           ["blackbox backfill calendar --month 2026-09 --compare" "compare catalog matches, server filenames and files synced to this Mac"]
+           ["blackbox backfill inventory --month 2026-09" "check local files while the server is offline"]
+           ["blackbox backfill scan --month 2026-09" "refresh the server’s file listing if a month is unscanned or out of date"]
+           ["blackbox backfill plan --week 2026-09-16 --steps proxy,photo_proxy" "review missing work and estimates for Monday through Sunday"]
+           ["blackbox backfill queue --week 2026-09-16 --steps proxy,photo_proxy --confirm <digest>" "after approval, use the confirm value from the plan"]
+           ["blackbox backfill status" "follow the queue and worker on the server"]
            ["blackbox index" "read what Dropbox has brought down (seconds; your agent does it when it's needed)"]
            ["blackbox tutorial --open" "this tutorial, animated, in your browser"]
            ["blackbox setup agent" "once on a new Mac: teaches your agent Black Box"]

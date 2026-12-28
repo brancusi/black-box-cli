@@ -76,7 +76,7 @@
     (testing "read into the index"
       (is (= {:to "en" :files 1 :lines 1 :skipped 0} (:translations (run nil "index"))))
       (is (= ["translations" "ok" "1 lines in 1 files, into English"]
-             ((juxt :source :state :holds) (last (:sources (run nil "status")))))))
+             ((juxt :source :state :holds) (first (filter #(= "translations" (:source %)) (:sources (run nil "status"))))))))
     (testing "a review's line said in Italian has its English, and its language"
       (let [out (run "title: Marmo\nC5274.MP4 0:20-0:25\n" "review" "new" "-")
             lines (review-lines local (:id out))

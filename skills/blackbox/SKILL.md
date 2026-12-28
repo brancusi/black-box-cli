@@ -76,6 +76,23 @@ how many files are `pending` (new, not read yet) or `offline`. If `health` is:
 - `broken`: run `blackbox index --rebuild`.
 - `not built` or `stale`: run `blackbox index` (or just search: it builds first).
 
+## Check coverage and request server processing
+
+Use `blackbox backfill calendar --month 2026-09` for the server’s daily video, recorder audio and photo counts.
+Use `blackbox backfill calendar --month 2026-09 --full` for changed or unindexed sources, previous matches and
+other steps. A source marked `verify` may already have a proxy. Files still arriving are excluded. A missing
+local download says nothing about server processing. Use `--compare` to include this Mac’s available, online-only
+and empty counts, or `blackbox backfill inventory --month 2026-09` for a local check without the app. If the
+server checked fewer filenames than the total, `blackbox backfill scan --month 2026-09` refreshes that listing.
+
+Use `blackbox backfill plan --week 2026-09-16 --kinds audio --steps proxy,transcript,translation,voices` to review
+work first. Select repeatable days or whole months, a Monday–Sunday week, or an inclusive range such as
+`blackbox backfill plan --from 2026-09-28 --to 2026-10-02 --steps proxy,photo_proxy,stills,embed,faces,photo_faces`.
+Show the editor the dates, media types, prerequisites, provider and estimated charges before submitting. Only
+queue work the editor requested. Use `blackbox backfill queue` with the same options and `--confirm` from the
+reviewed plan. If anything changes, review a fresh plan. Check `blackbox backfill status` after submission or
+an interrupted request. The running Mac app carries these requests over the team connection.
+
 ## Find what was said
 
 1. `blackbox search marble quarry cava --month 2026-09` — use English and Italian words and synonyms (any word

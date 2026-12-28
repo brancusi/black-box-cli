@@ -15,6 +15,7 @@
    [black-box-cli.photos :as photos]
    [black-box-cli.prints :as prints]
    [black-box-cli.probe :as probe]
+   [black-box-cli.proxies :as proxies]
    [black-box-cli.shots :as shots]
    [black-box-cli.sync :as sync]
    [black-box-cli.translations :as translations]
@@ -97,30 +98,33 @@
         logged (stage "shots" #(shots/build! args))
         described (stage "photos" #(photos/build! args))
         facts (stage "probe" #(probe/build! args))
-        english (stage "translations" #(translations/build! args))]
-    (array-map :index (out/home-path path home)
-               :transcripts (archive/version-of opts)
-               :added (:added res)
-               :changed (:changed res)
-               :unchanged (:unchanged res)
-               :removed (:removed res)
-               :skipped (:skipped res)
-               :lines_added (:lines_added res)
-               :frames (if pics
-                         (array-map :added (:added pics)
-                                    :changed (:changed pics)
-                                    :unchanged (:unchanged pics)
-                                    :removed (:removed pics)
-                                    :skipped (:skipped pics)
-                                    :total (:frames pics))
-                         "none: media_meta has no embeddings folder")
-               :people (or names "none: media_meta has no people folder")
-               :prints (or voices "none: media_meta has no prints folder")
-               :sync (or synced "none: media_meta has no sync folder")
-               :shots (or logged "none: media_meta has no shots folder")
-               :photos (or described "none: media_meta has no photos folder")
-               :probe (or facts "none: media_meta has no probe folder")
-               :translations (or english "none: media_meta has no translations folder"))))
+        english (stage "translations" #(translations/build! args))
+        inventory (stage "proxies" #(proxies/for-index meta))]
+    [(array-map :index (out/home-path path home)
+                :transcripts (archive/version-of opts)
+                :added (:added res)
+                :changed (:changed res)
+                :unchanged (:unchanged res)
+                :removed (:removed res)
+                :skipped (:skipped res)
+                :lines_added (:lines_added res)
+                :frames (if pics
+                          (array-map :added (:added pics)
+                                     :changed (:changed pics)
+                                     :unchanged (:unchanged pics)
+                                     :removed (:removed pics)
+                                     :skipped (:skipped pics)
+                                     :total (:frames pics))
+                          "none: media_meta has no embeddings folder")
+                :people (or names "none: media_meta has no people folder")
+                :prints (or voices "none: media_meta has no prints folder")
+                :sync (or synced "none: media_meta has no sync folder")
+                :shots (or logged "none: media_meta has no shots folder")
+                :photos (or described "none: media_meta has no photos folder")
+                :probe (or facts "none: media_meta has no probe folder")
+                :translations (or english "none: media_meta has no translations folder")
+                :proxies (or (:summary inventory) (:issue inventory) "none: media_meta has no proxies folder"))
+     (:days inventory)]))
 
 (defn build!
   "Builds the index under the lock (waiting for another build to finish when `wait`), records it, and returns what
@@ -130,11 +134,12 @@
     (with-lock path wait
       (fn []
         (let [t0 (System/nanoTime)
-              m (index-result ctx)]
+              [m proxy-days] (index-result ctx)]
           (write-record! path {:schema "black-box-cli.indexed/1"
                                :at (str (.truncatedTo (Instant/now) ChronoUnit/SECONDS))
                                :took_s (/ (Math/round (/ (- (System/nanoTime) t0) 1e8)) 10.0)
                                :cli version/version
+                               :proxy_days proxy-days
                                :result m})
           m)))))
 
@@ -167,7 +172,8 @@
      {:source "shots" :dir (p "shots" shots/version) :published (fs/exists? (p "shots" shots/marker))}
      {:source "photos" :dir (p "photos") :published (fs/exists? (p "photos" photos/marker))}
      {:source "probe" :dir (p "probe" (probe/version-in (p "probe"))) :published (fs/exists? (p "probe" probe/marker))}
-     {:source "translations" :dir (p "translations") :published (fs/exists? (p "translations" translations/marker))}]))
+     {:source "translations" :dir (p "translations") :published (fs/exists? (p "translations" translations/marker))}
+     {:source "proxies" :dir (p "proxies") :published (boolean (proxies/root meta))}]))
 
 (defn- count-files
   "How many json files under `dir` match the `find` tests in `more`."
@@ -184,11 +190,19 @@
   [meta opts index-path]
   (let [record (record-path index-path)
         recorded (fs/exists? record)]
-    (mapv (fn [{:keys [dir extra-dirs published] :as s}]
-            (let [dirs (cons dir extra-dirs)]
-              (assoc s
-                     :pending (when recorded (if published (reduce + (map #(count-files % "-cnewer" record) dirs)) 0))
-                     :offline (if published (reduce + (map #(count-files % "-flags" "+dataless") dirs)) 0))))
+    (mapv (fn [{:keys [source dir extra-dirs published] :as s}]
+            (if (= "proxies" source)
+              (let [inv (proxies/for-index meta)
+                    before (:proxy_days (read-record index-path))
+                    pending (when (and recorded (not (:issue inv)))
+                              (proxies/changes before (:days inv)))]
+                (assoc s :pending pending :offline (get-in inv [:summary :online_only] 0)
+                       :issue (:issue inv) :empty-files (get-in inv [:summary :empty] 0)
+                       :needs-inventory (and (:days inv) (nil? before))))
+              (let [dirs (cons dir extra-dirs)]
+                (assoc s
+                       :pending (when recorded (if published (reduce + (map #(count-files % "-cnewer" record) dirs)) 0))
+                       :offline (if published (reduce + (map #(count-files % "-flags" "+dataless") dirs)) 0)))))
           (sources meta opts))))
 
 ;; ------------------------------------------------------------------------------------------------ keeping it up to date
@@ -258,6 +272,8 @@
       (= "sync" source) (str (:days v) " days, " (:pairs v) " pairs")
       (= "shots" source) (str (:shots v) " shots in " (:clips v) " clips")
       (= "photos" source) (str (:described v) " photos described")
+      (= "proxies" source) (str (:video v) " video, " (:audio v) " audio, " (:photo v) " photo, "
+                                (:available v) " available, " (:empty v) " empty")
       (= "probe" source) (str (:files v) " files: " (:video v) " video, " (:audio v) " audio")
       (= "translations" source) (str (:lines v) " lines in " (:files v) " files, into English")
       :else "")))
@@ -279,16 +295,18 @@
   (let [path (:index (index/paths ctx))
         record (read-record path)
         scanned (when meta (scan meta opts path))
-        rows (mapv (fn [{:keys [source published pending offline]}]
+        rows (mapv (fn [{:keys [source published pending offline empty-files needs-inventory issue]}]
                      (array-map :source source
-                                :state (cond (not published) "none"
-                                             (nil? record) "unknown"
+                                :state (cond issue "incomplete"
                                              (pos? (or pending 0)) "stale"
+                                             (not published) "none"
+                                             (nil? record) "unknown"
+                                             needs-inventory "stale"
                                              (and (not= "transcripts" source)
                                                   (nil? (get (:result record) (keyword source)))) "stale"
-                                             (pos? offline) "incomplete"
+                                             (or (pos? offline) (pos? (or empty-files 0))) "incomplete"
                                              :else "ok")
-                                :holds (if record (holds (:result record) source) "unknown")
+                                :holds (or issue (if record (holds (:result record) source) "unknown"))
                                 :pending (or pending 0)
                                 :offline offline))
                    scanned)]
@@ -322,8 +340,11 @@
        "ok" ["Run `blackbox` for what the index holds"]
        "stale" [(str "Run `blackbox index` to read " (if (pos? pending) (str pending " new or changed files") "media_meta")
                      " now (commands also do it themselves)")]
-       "incomplete" [(str offline " files in media_meta are online-only: in Finder, make media_meta available"
-                          " offline (right-click → Make Available Offline), then run `blackbox index`")]
+       "incomplete" (cond-> []
+                      (pos? offline)
+                      (conj (str offline " files in media_meta are online-only. Make media_meta available offline in Finder."))
+                      (some #(and (= "proxies" (:source %)) (= "incomplete" (:state %))) sources)
+                      (conj "Run `blackbox backfill inventory` to check local proxy availability and empty files."))
        "broken" ["Run `blackbox index --rebuild` to build the index again"]
        "not built" ["Run `blackbox index` to build it (the first build takes a minute or two)"]
        ["Pass --meta <the media_meta folder>, or make Dropbox's media_meta available on this Mac"])]))

@@ -63,6 +63,20 @@
     [{:flag "--html" :doc "also write a page of the frames (prints its path)"}
      {:flag "--open" :doc "write the page and open it in the browser"}])))
 
+(def ^:private backfill-dates
+  [{:flag "--day" :value "YYYY-MM-DD" :repeat true :doc "select specific days, repeat or separate with commas"}
+   {:flag "--week" :value "YYYY-MM-DD" :once true :doc "Monday through Sunday containing this date"}
+   {:flag "--month" :value "YYYY-MM" :repeat true :doc "whole month, including undated files (repeatable)"}
+   {:flag "--from" :value "YYYY-MM-DD" :once true :doc "first date of an inclusive range"}
+   {:flag "--to" :value "YYYY-MM-DD" :once true :doc "last date of the range"}
+   {:flag "--kinds" :value "video,audio,photo" :once true :doc "only these media types (default all)"}])
+
+(def ^:private backfill-work
+  (conj backfill-dates
+        {:flag "--steps" :value "step,step" :once true :doc (str "catalog, proxy (video + audio), metadata, transcript, translation, "
+                                                                 "stills, embed, shots, voices, faces, photo_proxy, photo_embed, "
+                                                                 "photo_describe, photo_faces. Missing prerequisites are included.")}))
+
 (def commands
   "Every command: its words, the phase that built it, a summary, arguments, flags and examples."
   [{:path ["index"] :phase 2
@@ -83,6 +97,35 @@
     :about (str "health: ok, stale (media_meta has new or changed files; the next command reads them), incomplete\n"
                 "(Dropbox keeps some files online-only), broken (run `blackbox index --rebuild`), not built, or\n"
                 "no media_meta. Each source (transcripts, frames, people, prints, sync, shots) has its own state.\n")}
+   {:path ["backfill" "calendar"] :phase 16
+    :summary "server proxy coverage by type, with confirmed gaps, unverified sources and files still arriving"
+    :flags (into (conj backfill-dates {:flag "--compare" :doc "add this Mac’s available, online-only and empty files by date and type"})
+                 (output-flags))
+    :examples ["blackbox backfill calendar" "blackbox backfill calendar --week 2026-09-16 --compare --full"
+               "blackbox backfill calendar --from 2026-09-29 --to 2026-10-03 --kinds audio"]
+    :about "With no dates, totals by month. Select dates for daily rows, or use --full for detailed coverage.\n"}
+   {:path ["backfill" "inventory"] :phase 16
+    :summary "count this Mac’s synced and online-only proxies by day and type, without opening them"
+    :flags (into backfill-dates (output-flags))
+    :examples ["blackbox backfill inventory --month 2026-09" "blackbox backfill inventory --kinds video,audio"]}
+   {:path ["backfill" "scan"] :phase 16
+    :summary "ask the server to refresh a month’s file listing without reading media contents"
+    :flags (into [{:flag "--month" :value "YYYY-MM" :once true :doc "one month on the server"}] (output-flags false))
+    :examples ["blackbox backfill scan --month 2026-09"]}
+   {:path ["backfill" "plan"] :phase 16
+    :summary "review missing work, provider settings, queued steps and cost for explicit dates"
+    :flags (into backfill-work (output-flags))
+    :examples ["blackbox backfill plan --week 2026-09-16 --steps proxy,transcript,translation,voices,faces,embed"
+               "blackbox backfill plan --day 2026-09-16 --kinds audio --steps proxy"]}
+   {:path ["backfill" "queue"] :phase 16
+    :summary "submit a reviewed plan to the server using identical dates, kinds and steps"
+    :flags (into (conj backfill-work {:flag "--confirm" :value "digest" :once true :doc "confirm value from the reviewed plan"})
+                 (output-flags))
+    :examples ["blackbox backfill queue --month 2026-09 --steps proxy,photo_proxy --confirm <digest>"]}
+   {:path ["backfill" "status"] :phase 16
+    :summary "show the server worker and outstanding backfill requests"
+    :flags (output-flags)
+    :examples ["blackbox backfill status" "blackbox backfill status --format json"]}
    {:path ["search"] :phase 2
     :summary "find what was said (full text, accents and case ignored); any word matches unless --all"
     :args [{:arg "terms" :many true :doc "words, or a quoted phrase"}]
@@ -467,6 +510,7 @@
               k (when f (flag-key flag))]
           (cond
             (nil? f) (recur opts args (conj unknown flag) more)
+            (and (:once f) (contains? opts k)) (usage! spec (str "Use " flag " only once."))
             (not value) (if inline
                           (usage! spec (str flag " takes no value"))
                           (recur (assoc opts k true) args unknown more))

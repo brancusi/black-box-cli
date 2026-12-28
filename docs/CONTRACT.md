@@ -14,7 +14,7 @@ Files Dropbox keeps online-only are skipped unread and counted (`skipped`), neve
 | Folder | What | Layout |
 |---|---|---|
 | `transcripts/` | what was said, one file per clip per version | `<version>/<rel>.json` (also `.srt`, `.vtt`, `.txt`); search uses version `deepgram-nova-3-multi`; companion transcripts for languages `multi` can't hold live at `<provider>/<setup>/<rel>.json` (e.g. `deepgram/nova-3-hy/…`) with `part_of` (`version`, `sha256`) and `covers` (`[[start, end], …]`), replacing the main transcript's lines inside `covers`; the Whisper tree `media/` is older |
-| `proxies/` | small H.264 copies of every clip, and exact copies of audio-only files | `<rel>.proxy.mp4` (audio: `<rel>` itself) |
+| `proxies/` | video proxies, exact audio copies and photo previews | `<rel>.proxy.mp4` or `.proxy.mov`, audio `<rel>` itself, photos `<rel>.proxy.jpg` |
 | `embeddings/` | picture-search vectors, one file per clip | `<provider>/<setup>/<rel>.frames.json`, e.g. `google/siglip2-base-patch16-256-5s/…` |
 | `people/` | names per clip: voices by speaker label, faces by face track (`media-mgmt.people/1`) | `registry/<stamp>.json` names `assignments/<stamp>.jsonl`; only the newest registry is read, and its assignments must match its `assignments_sha256` |
 | `prints/` | voice and face prints, float32 (`media-mgmt.prints/1`) | `<model>/<rel>.<stamp>.prints.json`; only the newest stamp of each (model, rel) is read. A photo's faces (Black Box 0.45.4): `source.kind` `photo` (absent for a clip), `transcript` `{label: "photo", sha256: <its proxy JPEG's>}`, items F1, F2… left to right, each `seconds` 1 and `ranges` `[[0, 1]]`; its named faces in the names file have `transcript` `photo` and that sha256 |
@@ -167,12 +167,43 @@ waits for it, then builds. `BLACKBOX_REFRESH=never` turns refreshing off (for an
 ```
 
 `health` is `no media_meta`, `not built`, `broken` (the index can't be read or is another schema: `index
---rebuild`), `stale` (files pending, or no record), `incomplete` (files Dropbox keeps online-only, which the index
-can't read), or `ok`, in that order. A source's `state` is `none` (Black Box hasn't published it), `unknown` (no
+--rebuild`), `stale` (files pending, or no record), `incomplete` (online-only files, empty proxy files or an
+unreadable proxy inventory), or `ok`, in that order. A source's `state` is `none` (Black Box hasn't published it), `unknown` (no
 record), `stale`, `incomplete` or `ok`; `holds` is in words. `blackbox index --progress` writes JSON lines on
 stderr: `{"stage", "state": "start"|"done"}` for each of transcripts, frames, people, prints, sync, shots, photos,
-probe and translations, and
+probe, translations and proxies, and
 `{"stage", "done", "total"}` every 250 files of transcripts and frames.
+
+`indexed.json` includes a `proxies` summary in `result` and `proxy_days` rows grouped by month, day and media
+kind. A directory walk counts available, online-only and empty files without reading their contents or
+following links. Changes in those counts, including removals, trigger a refresh. Renaming one file within a
+group without changing counts has no effect. When the inventory fails, the other indexes stay usable.
+
+### Server backfill through Black Box
+
+`blackbox backfill calendar`, `scan`, `plan`, `queue` and `status` ask the running app through
+`BlackBox --cli backfill request --format json` with a JSON request on stdin. The app uses the team's
+authenticated server. The CLI never contacts a node or processes media. It sends no filenames, local
+inventory, server paths, shell arguments, identities or credentials.
+
+```json
+{"action":"plan","selection":[{"month":"2026-09","days":["16","17"]}],"kinds":["audio"],"steps":["proxy","transcript","voices"]}
+```
+
+- `calendar` sends action `days`. Without date flags it summarizes per month. Date flags or `--full` show days.
+  `ready` is a catalog match by source content. `visible` is a filename match among `checked` sources at the
+  last scan. `ready + missing + verify = total`. `verify` includes unindexed and changed sources and proxies
+  without a catalog match or a server listing. Files still arriving and ineligible photos are excluded. `--full` includes the
+  other steps, queue and diagnostics. `scan` asks for a new server listing of one month.
+- `inventory` only examines this Mac's proxy folder. `calendar --compare` joins those counts to each server
+  row on this Mac. `local_only` contains groups without a server row. Missing local folders report
+  `unavailable`. Counts alone cannot establish a file's identity.
+- Dates are repeatable days, a Monday–Sunday week, whole months (omit `days`) or an inclusive range.
+  Plans and queue submissions require a nonempty selection and steps. The response describes the selected
+  files, requested and prerequisite operations, completion, work already queued, holds, settings and charges.
+  For new work, send `action` set to `queue` with the same choices and the returned `confirm` digest.
+  The server checks the plan again before accepting it. An interrupted submission can be checked with
+  `status`. Repeating an accepted submission cannot duplicate the same outstanding work.
 
 ### `cut.json`
 

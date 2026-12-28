@@ -4,6 +4,7 @@
   (:require
    [black-box-cli.activity :as activity]
    [black-box-cli.archive :as archive]
+   [black-box-cli.backfill :as backfill]
    [black-box-cli.cuts :as cuts]
    [black-box-cli.edl :as edl]
    [black-box-cli.flags :as flags]
@@ -38,6 +39,7 @@
   blackbox                       what the index holds, where media_meta is, recent cuts
   blackbox index [--rebuild]     build this Mac's index from media_meta (commands keep it up to date)
   blackbox status                the index's health: when it was built, what's new in media_meta, what's online-only
+  blackbox backfill calendar     server coverage by date and media type (inventory, scan, plan, queue, status)
   blackbox search <words…>       what was said (--all --month --day --path --video --limit)
   blackbox line <id>             one line in context
   blackbox transcript <file>     a file's lines
@@ -134,6 +136,12 @@ Nothing prompts. `blackbox <command> --help` for a command's flags and examples.
   "The built commands, by their words."
   {["index"] status/index-cmd
    ["status"] status/status-cmd
+   ["backfill" "calendar"] backfill/calendar-cmd
+   ["backfill" "inventory"] backfill/inventory-cmd
+   ["backfill" "scan"] backfill/scan-cmd
+   ["backfill" "plan"] backfill/plan-cmd
+   ["backfill" "queue"] backfill/queue-cmd
+   ["backfill" "status"] backfill/status-cmd
    ["search"] archive/search-cmd
    ["line"] archive/line-cmd
    ["transcript"] archive/transcript-cmd
@@ -203,8 +211,11 @@ Nothing prompts. `blackbox <command> --help` for a command's flags and examples.
             handler (handlers (:path spec))]
         (cond
           help (do (out/text! (flags/help-text spec)) 0)
-          :else (let [ctx (assoc ctx :opts opts :args args :fmt fmt)
-                      ctx (assoc ctx :meta (if (= ["index"] (:path spec)) (meta! ctx) (meta/locate ctx)))
+          :else (let [ctx (assoc ctx :opts opts :args args :fmt fmt :spec spec)
+                      ctx (cond
+                            (#{["index"] ["backfill" "inventory"]} (:path spec)) (assoc ctx :meta (meta! ctx))
+                            (= word "backfill") ctx
+                            :else (assoc ctx :meta (meta/locate ctx)))
                       _ (when (reads-index (:path spec)) (status/refresh! ctx))
                       ;; --device, --fps, --res…: the originals they keep, for the command to narrow to
                       ctx (cond-> ctx (probe/asked? opts) (probe/narrow (:index (index/paths ctx))))

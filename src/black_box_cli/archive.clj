@@ -81,11 +81,13 @@
            (or (nil? rels) (contains? rels rel)))))))
 
 (defn proxy-of
-  "The clip's proxy in media_meta, or nil: <rel>.proxy.mp4, or for audio an exact copy at <rel>. Never the NAS."
+  "The clip's MP4 or MOV proxy in media_meta, or an exact audio copy at <rel>. Never the NAS."
   [meta rel]
   (when meta
     (some (fn [p] (when (fs/exists? p) (str p)))
-          [(fs/path meta "proxies" (str rel ".proxy.mp4")) (fs/path meta "proxies" rel)])))
+          [(fs/path meta "proxies" (str rel ".proxy.mp4"))
+           (fs/path meta "proxies" (str rel ".proxy.mov"))
+           (fs/path meta "proxies" rel)])))
 
 (def ^:private line-cols
   "c.id, c.transcript_id, c.n, c.start, c.end, c.text, c.speaker, t.rel, t.version, t.json_sha256, t.source_name,

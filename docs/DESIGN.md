@@ -22,6 +22,7 @@ writes is [CONTRACT.md](CONTRACT.md).
 blackbox                                  home view: bin, description, what the cache holds, recent cuts, help
 blackbox index [--rebuild] [--progress]   build or refresh the cache from media_meta (commands also do it)
 blackbox status                           the cache's health, last build, what's pending or online-only
+blackbox backfill calendar|inventory|scan|plan|queue|status    compare proxy coverage and request missing work
 blackbox search <words…> [--all] [--person NAME] [--month YYYY-MM] [--day YYYY-MM-DD] [--path P] [--video] [--limit N]
 blackbox line <id> [--context N]          one line in context: file, timecode, proxy
 blackbox transcript <file> [--limit N]    a file's lines
@@ -165,6 +166,12 @@ CHANGELOG.md.
     it, one per target), `--subtitles-in de` and the page reading in it, a per-editor default (the editor's
     language kept on their Mac), and rough cuts' subtitles (`cut.srt`) in a chosen language too; they're as spoken
     now.
+
+21. **Editors can request missing work through Black Box (owner, 2026-12-28).** The server has the source
+    inventory and the evidence needed to skip completed work. The CLI sends dates, media types, steps and a
+    confirmation for an exact plan through the local app. It keeps only rebuildable counts of local proxy
+    files by day and kind. `calendar --compare` joins them locally to the server's coverage. An absent download
+    can be a sync issue, so only the server decides what work remains.
 
 ## Not this repo's
 

@@ -91,6 +91,7 @@
 (deftest what-a-clip-is
   (let [roots ["/m/proxies/"]]
     (is (= {:as :proxy :rel "media/a/C1.MP4"} (timeline/source-of roots "/m/proxies/media/a/C1.MP4.proxy.mp4")))
+    (is (= {:as :proxy :rel "media/a/C1.MP4"} (timeline/source-of roots "/m/proxies/media/a/C1.MP4.proxy.mov")))
     (is (= {:as :proxy :rel "media/a/R.WAV"} (timeline/source-of roots "/m/proxies/media/a/R.WAV")) "a recorder's whole WAV")
     (is (= {:as :original :rel "media/a/C1.MP4"} (timeline/source-of roots "/VideoSource/media/a/C1.MP4")))
     (is (= {:as :original :rel "media/a/R.WAV"} (timeline/source-of roots "/AssetSource/media/a/R.WAV")))

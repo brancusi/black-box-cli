@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.63 (2026-12-28)
+
+- Editors can check server coverage, review and queue missing work by date and media type through Black Box.
+  The local index also counts video proxies, audio copies and photo JPEGs, including online-only files.
+
 ## 0.1.62 (2026-12-17)
 
 - Companion transcripts (`media_meta/transcripts/<provider>/<setup>`, such as `deepgram/nova-3-hy` for Armenian and any
