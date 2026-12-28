@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.65 (2026-12-28)
+
+- Find missing work from saved server scans with `blackbox backfill gaps`. Filter by date, kind, step
+  or reason and inspect filenames. Use `blackbox mcp` to give an agent read-only tools by default.
+- Stage, edit and review independent cards with the running Black Box app. Only a separate confirmed
+  submission sends work to the server. Requires Black Box 0.54.0 on both Macs.
+
 ## 0.1.64 (2026-12-28)
 
 - Choose video proxies and audio copies separately. Preview affected files with `blackbox backfill files`

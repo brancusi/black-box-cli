@@ -7,9 +7,11 @@ DaVinci Resolve. Babashka; stateless (everything comes from a synced `media_meta
 
 It reads the `media_meta` that the studio's pipeline (Black Box, a separate project) writes, and hands Black Box the
 few things only it can do (picture-search queries, stills from the originals, Resolve projects, server backfills).
-Use `blackbox backfill calendar --compare` to check server proxy coverage against local downloads.
-Preview filenames and steps with `blackbox backfill files`, then use `blackbox backfill plan` to review
-missing work and its estimated cost before queuing it. On its own it's a
+Use `blackbox backfill gaps` to find missing proxies from saved scans. For example,
+`blackbox backfill gaps --month 2026-09 --state missing --group file --kinds video` lists confirmed video gaps.
+Use `blackbox backfill calendar --compare` to check server coverage against local downloads.
+`blackbox mcp` serves [local MCP tools](docs/CONTRACT.md#local-mcp-tools) over stdio, read-only by default.
+Review filenames and charges before submitting work. On its own it's a
 reference for an agent-first CLI in Babashka more than a tool you can use as is.
 
 - What an editor can do with it: [docs/EDITORS.md](docs/EDITORS.md) (or ask your agent for the Black Box tutorial)

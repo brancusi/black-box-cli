@@ -10,6 +10,7 @@
    [black-box-cli.flags :as flags]
    [black-box-cli.index :as index]
    [black-box-cli.look :as look]
+   [black-box-cli.mcp :as mcp]
    [black-box-cli.meta :as meta]
    [black-box-cli.probe :as probe]
    [black-box-cli.out :as out]
@@ -39,7 +40,9 @@
   blackbox                       what the index holds, where media_meta is, recent cuts
   blackbox index [--rebuild]     build this Mac's index from media_meta (commands keep it up to date)
   blackbox status                the index's health: when it was built, what's new in media_meta, what's online-only
-  blackbox backfill calendar     server coverage by date and media type (inventory, scan, files, plan, queue, status)
+  blackbox backfill gaps         find missing or uncertain work from saved scans (months, calendar, inventory)
+  blackbox backfill stage        save work for review (staged, edit, files, review, submit, plan, queue, status, scan)
+  blackbox mcp                   local backfill tools for agents over stdio, read-only by default
   blackbox search <words…>       what was said (--all --month --day --path --video --limit)
   blackbox line <id>             one line in context
   blackbox transcript <file>     a file's lines
@@ -136,7 +139,15 @@ Nothing prompts. `blackbox <command> --help` for a command's flags and examples.
   "The built commands, by their words."
   {["index"] status/index-cmd
    ["status"] status/status-cmd
+   ["mcp"] mcp/serve!
+   ["backfill" "gaps"] backfill/gaps-cmd
+   ["backfill" "months"] backfill/months-cmd
    ["backfill" "calendar"] backfill/calendar-cmd
+   ["backfill" "stage"] backfill/stage-cmd
+   ["backfill" "edit"] backfill/edit-cmd
+   ["backfill" "staged"] backfill/staged-cmd
+   ["backfill" "review"] backfill/review-cmd
+   ["backfill" "submit"] backfill/submit-cmd
    ["backfill" "inventory"] backfill/inventory-cmd
    ["backfill" "scan"] backfill/scan-cmd
    ["backfill" "files"] backfill/files-cmd
@@ -212,6 +223,14 @@ Nothing prompts. `blackbox <command> --help` for a command's flags and examples.
             handler (handlers (:path spec))]
         (cond
           help (do (out/text! (flags/help-text spec)) 0)
+          (= word "mcp")
+          (handler opts
+                   (fn [command options]
+                     (let [path ["backfill" command]
+                           spec (first (flags/find-command path))
+                           ctx (assoc ctx :spec spec :opts options :args {})
+                           ctx (if (= command "inventory") (assoc ctx :meta (meta! ctx)) ctx)]
+                       ((handlers path) ctx))))
           :else (let [ctx (assoc ctx :opts opts :args args :fmt fmt :spec spec)
                       ctx (cond
                             (#{["index"] ["backfill" "inventory"]} (:path spec)) (assoc ctx :meta (meta! ctx))
@@ -255,14 +274,17 @@ Nothing prompts. `blackbox <command> --help` for a command's flags and examples.
                              (contains? #{"--help" "-h" "help"} (first words)) "help"
                              path (str/join "-" path)
                              :else "unknown-command")]
-            (activity/track ctx action
-                            (fn [ctx]
-                              (check-format! opts)
-                              (let [ctx (merge ctx (select-keys opts [:meta :local]) {:argv args})]
-                                (cond
-                                  (empty? words) (home-view ctx fmt)
-                                  (= action "help") (do (out/text! help-text) 0)
-                                  :else (dispatch ctx words fmt))))))
+            (if (= action "mcp")
+              (do (check-format! opts)
+                  (dispatch (merge ctx (select-keys opts [:meta :local])) words fmt))
+              (activity/track ctx action
+                              (fn [ctx]
+                                (check-format! opts)
+                                (let [ctx (merge ctx (select-keys opts [:meta :local]) {:argv args})]
+                                  (cond
+                                    (empty? words) (home-view ctx fmt)
+                                    (= action "help") (do (out/text! help-text) 0)
+                                    :else (dispatch ctx words fmt)))))))
           (catch clojure.lang.ExceptionInfo e
             (if-let [err (out/error-of e)]
               (out/error! err fmt)

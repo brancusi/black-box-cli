@@ -71,12 +71,21 @@
    {:flag "--to" :value "YYYY-MM-DD" :once true :doc "last date of the range"}
    {:flag "--kinds" :value "video,audio,photo" :once true :doc "only these media types (default all)"}])
 
-(def ^:private backfill-work
+(def ^:private backfill-card
   (conj backfill-dates
         {:flag "--steps" :value "step,step" :once true :doc (str "catalog, video_proxy, audio_copy, metadata, transcript, translation, "
                                                                  "stills, embed, shots, voices, faces, photo_proxy, photo_embed, "
-                                                                 "photo_describe, photo_faces. Missing prerequisites are included. "
-                                                                 "The older proxy option includes both video and audio.")}))
+                                                                 "photo_describe, photo_faces. Missing prerequisites are included.")}))
+
+(def ^:private backfill-work
+  (conj backfill-dates (update (peek backfill-card) :doc str " The older proxy option includes both video and audio.")))
+
+(def ^:private batch-input
+  [{:flag "--staged" :once true :doc "use the cards in this Mac’s Staged tab, in order"}
+   {:flag "--cards" :value "-" :once true :doc "read a JSON array of cards from stdin (never a path)"}])
+
+(def ^:private offset-flag
+  {:flag "--offset" :value "n" :parse :int :once true :doc "skip n rows in this report (default 0)"})
 
 (def commands
   "Every command: its words, the phase that built it, a summary, arguments, flags and examples."
@@ -98,6 +107,31 @@
     :about (str "health: ok, stale (media_meta has new or changed files; the next command reads them), incomplete\n"
                 "(Dropbox keeps some files online-only), broken (run `blackbox index --rebuild`), not built, or\n"
                 "no media_meta. Each source (transcripts, frames, people, prints, sync, shots) has its own state.\n")}
+   {:path ["backfill" "gaps"] :phase 17
+    :summary "find gaps in the server catalog by date, processing step or file without a storage scan"
+    :flags (into (conj backfill-dates
+                       {:flag "--steps" :value "step,step|all" :once true
+                        :doc "default video_proxy,audio_copy,photo_proxy. See backfill plan --help for all step names"}
+                       {:flag "--group" :value "month|week|day|file" :once true :doc "one row per period or file and step (default month)"}
+                       {:flag "--state" :value "state" :once true
+                        :doc (str "gaps (default), all, ready, missing, verify, conditional, queued, blocked, away, excluded, "
+                                  "unindexed, changed, unmatched, unchecked, catalog_only, path_only, offline, previous, "
+                                  "visible_unverified, away_done")}
+                       {:flag "--limit" :value "n" :parse :int :once true :doc "page size from 1 to 100 (default 40)"}
+                       offset-flag
+                       {:flag "--snapshot" :value "digest" :once true :doc "fail if the results changed since the first page"})
+                 (output-flags))
+    :examples ["blackbox backfill gaps" "blackbox backfill gaps --month 2026-09 --kinds video --state missing --group file"
+               "blackbox backfill gaps --group week --steps transcript,voices,faces --state verify"
+               "blackbox backfill gaps --week 2026-09-16 --steps all --group day --format json"]
+    :about (str "Gaps include missing, verify and conditional. Only missing is confirmed. A week starts Monday.\n"
+                "Totals cover the selected dates, media and steps before filtering. Matched counts use --state.\n"
+                "Read unscanned before claiming full coverage. Use --full for scan dates, flags and settings.\n")}
+   {:path ["backfill" "months"] :phase 17
+    :summary "show saved monthly totals, step estimates and server settings"
+    :flags (into [{:flag "--month" :value "YYYY-MM" :repeat true :doc "whole month (repeatable, default all known months)"}]
+                 (output-flags false))
+    :examples ["blackbox backfill months" "blackbox backfill months --month 2026-09 --full"]}
    {:path ["backfill" "calendar"] :phase 16
     :summary "server proxy coverage by type, with confirmed gaps, unverified sources and files still arriving"
     :flags (into (conj backfill-dates {:flag "--compare" :doc "add this Mac’s available, online-only and empty files by date and type"})
@@ -115,11 +149,42 @@
     :examples ["blackbox backfill scan --month 2026-09"]}
    {:path ["backfill" "files"] :phase 16
     :summary "preview affected filenames, steps, holds and overlaps on the server without queueing"
-    :flags (into (conj backfill-work {:flag "--offset" :value "n" :parse :int :once true
-                                      :doc "skip n files in the current preview (default 0)"})
+    :flags (into (conj (into backfill-work batch-input) offset-flag)
                  (output-flags))
     :examples ["blackbox backfill files --month 2026-09 --steps video_proxy,audio_copy"
-               "blackbox backfill files --week 2026-09-16 --steps translation --offset 40"]}
+               "blackbox backfill files --week 2026-09-16 --steps translation --offset 40"
+               "blackbox backfill files --staged --offset 40"]
+    :about "Choose one date selection and steps, or a batch. For a batch, preview the last card with earlier overlaps.\n"}
+   {:path ["backfill" "staged"] :phase 17
+    :summary "list unsent cards on this Mac, in order"
+    :flags (output-flags false)
+    :examples ["blackbox backfill staged --format json"]}
+   {:path ["backfill" "stage"] :phase 17
+    :summary "preview and save one card in Staged on this Mac without starting processing"
+    :flags (into (conj backfill-card {:flag "--id" :value "uuid" :once true :doc "stable card ID for retries (default new UUID)"})
+                 (output-flags false))
+    :examples ["blackbox backfill stage --month 2026-09 --steps video_proxy,audio_copy"
+               "blackbox backfill stage --week 2026-09-16 --steps translation,faces"]}
+   {:path ["backfill" "edit"] :phase 17
+    :summary "move, replace or remove one unsent card on this Mac"
+    :flags (into (conj backfill-card {:flag "--id" :value "uuid" :once true :doc "exact ID from backfill staged"}
+                       {:flag "--operation" :value "earlier|later|remove|replace" :once true
+                        :doc "replace requires new dates and steps and returns a new ID"})
+                 (output-flags false))
+    :examples ["blackbox backfill edit --id <uuid> --operation earlier"
+               "blackbox backfill edit --id <uuid> --operation replace --week 2026-09-16 --steps transcript"]}
+   {:path ["backfill" "review"] :phase 17
+    :summary "preview overlapping cards, affected files and charges, without submitting"
+    :flags (into batch-input (output-flags false))
+    :examples ["blackbox backfill review --staged" "blackbox backfill review --cards - --format json"]
+    :about (str "Choose one input. Each card has selection, kinds, steps and an optional UUID id.\n"
+                "For example [{\"selection\":[{\"month\":\"2026-09\",\"days\":[\"16\"]}],\"kinds\":[\"video\"],\"steps\":[\"video_proxy\"]}]\n"
+                "Keep the returned cards including IDs and their order for submit.\n")}
+   {:path ["backfill" "submit"] :phase 17
+    :summary "send a reviewed batch to the server. Processing can start immediately"
+    :flags (into (conj batch-input {:flag "--confirm" :value "digest" :once true :doc "confirm value from the exact reviewed batch"})
+                 (output-flags false))
+    :examples ["blackbox backfill submit --staged --confirm <digest>" "blackbox backfill submit --cards - --confirm <digest>"]}
    {:path ["backfill" "plan"] :phase 16
     :summary "review missing work, provider settings, queued steps and cost for explicit dates"
     :flags (into backfill-work (output-flags))
@@ -134,6 +199,14 @@
     :summary "show server queue progress, FileFlows activity and recent results"
     :flags (output-flags)
     :examples ["blackbox backfill status" "blackbox backfill status --format json"]}
+   {:path ["mcp"] :phase 17
+    :summary "serve Black Box backfill tools over local MCP stdio, read-only by default"
+    :flags [{:flag "--allow-stage" :once true :doc "also allow saving a draft on this Mac"}
+            {:flag "--allow-edit" :once true :doc "also allow changing or removing existing unsent cards on this Mac"}
+            {:flag "--allow-queue" :once true :doc "also allow reviewed work to be submitted to the server"}
+            {:flag "--allow-scan" :once true :doc "also allow a new server storage listing for one month"}]
+    :examples ["blackbox mcp" "blackbox mcp --allow-stage"]
+    :about "Use as a local MCP server command. JSON-RPC only on stdin and stdout. Each permission is independent.\n"}
    {:path ["search"] :phase 2
     :summary "find what was said (full text, accents and case ignored); any word matches unless --all"
     :args [{:arg "terms" :many true :doc "words, or a quoted phrase"}]

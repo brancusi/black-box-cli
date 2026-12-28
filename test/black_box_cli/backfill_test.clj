@@ -45,7 +45,7 @@
       (let [result (run "plan" "--day" "2026-09-16" "--steps" "proxy" "--kinds" "audio" "--fields" "id,todo")]
         (is (= [0 digest [{:id "proxy" :todo 1}]] ((juxt :exit :confirm :steps) result)))
         (is (= ["--cli backfill request --format json"] (calls)))
-        (is (= {:action "plan" :selection [{:month "2026-09" :days ["16"]}] :steps ["proxy"] :kinds ["audio"]} (body)))))
+        (is (= {:action "plan" :cached true :selection [{:month "2026-09" :days ["16"]}] :steps ["proxy"] :kinds ["audio"]} (body)))))
     (let [{:keys [run body]} (runner (assoc (dissoc plan :confirm) :state "queued" :ticket digest))]
       (is (= "queued" (:state (run "queue" "--month" "2026-09" "--steps" "proxy" "--confirm" digest))))
       (is (= {:action "queue" :selection [{:month "2026-09"}] :steps ["proxy"]
@@ -59,7 +59,7 @@
                       "--offset" "40" "--fields" "name,steps")]
       (is (= [0 41 1 digest] ((juxt :exit :total :shown :snapshot) result)))
       (is (= [{:name "Field.wav" :steps ["audio_copy"]}] (:jobs result)))
-      (is (= {:action "files" :split true :selection [{:month "2026-09"}] :kinds ["video" "audio" "photo"]
+      (is (= {:action "files" :cached true :split true :selection [{:month "2026-09"}] :kinds ["video" "audio" "photo"]
               :steps ["video_proxy" "audio_copy"] :offset 40} (body))))
     (doseq [args [["files" "--month" "2026-09" "--steps" "audio_copy" "--offset" "-1"]
                   ["files" "--steps" "video_proxy"]
@@ -117,12 +117,12 @@
                                              {:month "2026-10" :scanned false}]})
         all (run "calendar")]
     (is (= ["2026-10"] (:unscanned all)))
-    (is (= {:action "days"} (body)))
+    (is (= {:action "days" :cached true :split true} (body)))
     (is (= [{:date "2026-09" :kind "video" :ready 5 :total 8 :visible 5 :checked 5 :missing 0 :verify 3 :away 1}
             {:date "2026-09" :kind "audio" :ready 0 :total 2 :visible nil :checked 0 :missing 0 :verify 2 :away 0}] (:coverage all)))
     (let [days (run "calendar" "--month" "2026-09" "--kinds" "video" "--fields" "date,changed,path_only")]
       (is (= [{:date "2026-09-16" :changed 1 :path_only 1} {:date "2026-09-17" :changed 0 :path_only 0}] (:coverage days)))
-      (is (= {:action "days" :selection [{:month "2026-09"}]} (body)))))
+      (is (= {:action "days" :cached true :split true :selection [{:month "2026-09"}]} (body)))))
   (let [{:keys [run body]} (runner {:month "2026-09" :files 2})]
     (is (= 2 (:files (run "scan" "--month" "2026-09"))))
     (is (= {:action "scan" :selection [{:month "2026-09"}]} (body))))
@@ -143,7 +143,7 @@
         (is (= [1 0] (mapv :online_only (:coverage answer))))
         (is (= ["photo"] (mapv :kind (:local_only answer))))
         (is (= [11] (mapv :available (:coverage totals))))
-        (is (= {:action "days"} (body)))))
+        (is (= {:action "days" :cached true :split true} (body)))))
     (with-redefs [proxies/inventory (constantly nil)]
       (let [answer (run "calendar" "--compare")]
         (is (= "unavailable" (:local_folder answer)))

@@ -22,7 +22,9 @@ writes is [CONTRACT.md](CONTRACT.md).
 blackbox                                  home view: bin, description, what the cache holds, recent cuts, help
 blackbox index [--rebuild] [--progress]   build or refresh the cache from media_meta (commands also do it)
 blackbox status                           the cache's health, last build, what's pending or online-only
-blackbox backfill calendar|inventory|scan|plan|queue|status    compare proxy coverage and request missing work
+blackbox backfill gaps|months|calendar|inventory|status        inspect saved coverage and runner activity
+blackbox backfill files|plan|queue|stage|staged|edit|review|submit|scan   review and request server work
+blackbox mcp                                                  local stdio tools using the backfill handlers
 blackbox search <words…> [--all] [--person NAME] [--month YYYY-MM] [--day YYYY-MM-DD] [--path P] [--video] [--limit N]
 blackbox line <id> [--context N]          one line in context: file, timecode, proxy
 blackbox transcript <file> [--limit N]    a file's lines

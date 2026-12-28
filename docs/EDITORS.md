@@ -30,21 +30,31 @@ Search uses this Mac’s synced transcripts, proxies, picture search, shot logs 
 
 - *What's in the archive?*
 - *What did we film in October?*
-- *Is everything up to date?*
+- *Which video proxies are missing, and which need a check?*
 
 **Behind it:**
 
 - `blackbox`: what's indexed (months, hours, files) and the latest edits
 - `blackbox footage --month 2026-10`: the files of a month: day, length, lines
 - `blackbox status`: the index's health, and anything Dropbox hasn't brought down yet
+- `blackbox backfill gaps`: find gaps from saved server scans, with separate video, audio and photo counts
+- `blackbox backfill gaps --month 2026-09 --group file --state missing --kinds video`: list only confirmed video gaps
+- `blackbox backfill gaps --group week --steps transcript,voices,faces`: see which weeks need transcripts or prints
+- `blackbox backfill months --month 2026-09 --full`: inspect monthly estimates and the server’s provider settings
 - `blackbox backfill calendar --month 2026-09`: check server coverage by day for video, recorder audio and photos
 - `blackbox backfill calendar --month 2026-09 --compare`: compare catalog matches, server filenames and files synced to this Mac
 - `blackbox backfill inventory --month 2026-09`: check local files while the server is offline
-- `blackbox backfill scan --month 2026-09`: refresh the server’s file listing if a month is unscanned or out of date
+- `blackbox backfill scan --month 2026-09`: with approval, ask the server for a fresh storage listing
+- `blackbox backfill stage --month 2026-09 --steps video_proxy`: save one card on this Mac without starting work
+- `blackbox backfill staged`: inspect unsent cards in order
+- `blackbox backfill edit --id <uuid> --operation earlier`: move an unsent card one place earlier on this Mac
+- `blackbox backfill review --staged --full`: check the files, overlaps and estimates before choosing Send to server in Black Box
+- `blackbox backfill submit --staged --confirm <digest>`: after approval, submit exactly the reviewed cards for processing
 - `blackbox backfill files --week 2026-09-16 --steps video_proxy,audio_copy`: preview filenames and processing steps without submitting
 - `blackbox backfill plan --week 2026-09-16 --steps video_proxy,audio_copy`: review missing work and estimates for Monday through Sunday
 - `blackbox backfill queue --week 2026-09-16 --steps video_proxy,audio_copy --confirm <digest>`: after approval, use the confirm value from the plan
 - `blackbox backfill status`: follow the server worker, FileFlows activity and recent results
+- `blackbox mcp`: use as the server command in an MCP client for read-only backfill tools
 - `blackbox index`: read what Dropbox has brought down (seconds; your agent does it when it's needed)
 - `blackbox tutorial --open`: this tutorial, animated, in your browser
 - `blackbox setup agent`: once on a new Mac: teaches your agent Black Box
