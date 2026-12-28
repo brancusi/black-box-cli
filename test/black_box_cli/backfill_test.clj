@@ -51,6 +51,45 @@
       (is (= {:action "queue" :selection [{:month "2026-09"}] :steps ["proxy"]
               :kinds ["video" "audio" "photo"] :confirm digest} (body))))))
 
+(deftest split-proxies-and-file-previews
+  (let [{:keys [run body calls]} (runner {:offset 40 :job_count 41 :affected 40 :overlap 2 :snapshot digest
+                                          :jobs [{:name "Field.wav" :day "22" :kind "audio" :steps ["audio_copy"]
+                                                  :held [] :covered [] :verify false}]})]
+    (let [result (run "files" "--month" "2026-09" "--steps" "audio_copy,video_proxy"
+                      "--offset" "40" "--fields" "name,steps")]
+      (is (= [0 41 1 digest] ((juxt :exit :total :shown :snapshot) result)))
+      (is (= [{:name "Field.wav" :steps ["audio_copy"]}] (:jobs result)))
+      (is (= {:action "files" :split true :selection [{:month "2026-09"}] :kinds ["video" "audio" "photo"]
+              :steps ["video_proxy" "audio_copy"] :offset 40} (body))))
+    (doseq [args [["files" "--month" "2026-09" "--steps" "audio_copy" "--offset" "-1"]
+                  ["files" "--steps" "video_proxy"]
+                  ["plan" "--month" "2026-09" "--steps" "proxy,video_proxy"]
+                  ["files" "--month" "2026-09" "--steps" "audio_copy" "--confirm" digest]]]
+      (is (= 2 (:exit (apply run args)))))
+    (is (= 1 (count (calls)))))
+  (let [{:keys [run calls]} (runner {:jobs [] :job_count 0 :offset 0})]
+    (is (= "unknown-field" (get-in (run "files" "--month" "2026-09" "--steps" "audio_copy" "--fields" "path")
+                                   [:error :code])))
+    (is (nil? (calls)))
+    (is (= [0 0 []] ((juxt :total :shown :jobs) (run "files" "--month" "2026-09" "--steps" "audio_copy")))))
+  (let [{:keys [run body]} (runner {:state "planned" :confirm digest :steps []})]
+    (is (= 0 (:exit (run "plan" "--week" "2026-01-03" "--steps" "transcript"))))
+    (is (= [true ["transcript"]] ((juxt :split :steps) (body))))
+    (is (= 0 (:exit (run "queue" "--month" "2026-05" "--steps" "video_proxy" "--confirm" digest))))
+    (is (= ["queue" true ["video_proxy"] digest] ((juxt :action :split :steps :confirm) (body))))))
+
+(deftest server-queue-activity
+  (let [{:keys [run body]} (runner {:queue [{:month "2026-09" :card "first" :steps ["audio_copy"] :progress {:left 2}}
+                                            {:month "2026-10" :card "first" :steps ["audio_copy"]}
+                                            {:month "2026-10" :steps ["photo_proxy"]}]
+                                    :fileflows {:state "online" :running 3} :recent [{:outcome "done"}]})
+        result (run "status")]
+    (is (= {:action "activity"} (body)))
+    (is (= [2 3] ((juxt :cards :total) result)))
+    (is (= 2 (get-in result [:queue 0 :progress :left])))
+    (is (= 3 (get-in result [:fileflows :running])))
+    (is (= "done" (get-in result [:recent 0 :outcome])))))
+
 (deftest refuses-before-contacting-the-app
   (let [{:keys [run calls]} (runner {})]
     (doseq [args [["plan" "--steps" "proxy"] ["plan" "--day" "2026-09-01"]

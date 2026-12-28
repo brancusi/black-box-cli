@@ -39,7 +39,7 @@
   blackbox                       what the index holds, where media_meta is, recent cuts
   blackbox index [--rebuild]     build this Mac's index from media_meta (commands keep it up to date)
   blackbox status                the index's health: when it was built, what's new in media_meta, what's online-only
-  blackbox backfill calendar     server coverage by date and media type (inventory, scan, plan, queue, status)
+  blackbox backfill calendar     server coverage by date and media type (inventory, scan, files, plan, queue, status)
   blackbox search <words…>       what was said (--all --month --day --path --video --limit)
   blackbox line <id>             one line in context
   blackbox transcript <file>     a file's lines
@@ -139,6 +139,7 @@ Nothing prompts. `blackbox <command> --help` for a command's flags and examples.
    ["backfill" "calendar"] backfill/calendar-cmd
    ["backfill" "inventory"] backfill/inventory-cmd
    ["backfill" "scan"] backfill/scan-cmd
+   ["backfill" "files"] backfill/files-cmd
    ["backfill" "plan"] backfill/plan-cmd
    ["backfill" "queue"] backfill/queue-cmd
    ["backfill" "status"] backfill/status-cmd

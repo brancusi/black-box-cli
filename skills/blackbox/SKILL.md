@@ -85,13 +85,19 @@ local download says nothing about server processing. Use `--compare` to include 
 and empty counts, or `blackbox backfill inventory --month 2026-09` for a local check without the app. If the
 server checked fewer filenames than the total, `blackbox backfill scan --month 2026-09` refreshes that listing.
 
-Use `blackbox backfill plan --week 2026-09-16 --kinds audio --steps proxy,transcript,translation,voices` to review
+Use `blackbox backfill files --week 2026-09-16 --steps video_proxy,audio_copy,photo_proxy` to preview the
+actual filenames and steps. Continue with `--offset` while the snapshot stays the same. Choose the proxy types
+separately. The older `proxy` option includes both video and audio.
+
+Use `blackbox backfill plan --week 2026-09-16 --kinds audio --steps audio_copy,transcript,translation,voices` to review
 work first. Select repeatable days or whole months, a Monday–Sunday week, or an inclusive range such as
-`blackbox backfill plan --from 2026-09-28 --to 2026-10-02 --steps proxy,photo_proxy,stills,embed,faces,photo_faces`.
+`blackbox backfill plan --from 2026-09-28 --to 2026-10-02 --steps video_proxy,photo_proxy,stills,embed,faces,photo_faces`.
 Show the editor the dates, media types, prerequisites, provider and estimated charges before submitting. Only
 queue work the editor requested. Use `blackbox backfill queue` with the same options and `--confirm` from the
 reviewed plan. If anything changes, review a fresh plan. Check `blackbox backfill status` after submission or
-an interrupted request. The running Mac app carries these requests over the team connection.
+an interrupted request. It reports current attempts, verified progress, FileFlows activity and recent results.
+For multiple independent cards, use Backfill → Calendar → Stage for processing in Black Box. Open Staged,
+review the cards and choose Send to server. The running Mac app carries requests over the team connection.
 
 ## Find what was said
 

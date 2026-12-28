@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.64 (2026-12-28)
+
+- Choose video proxies and audio copies separately. Preview affected files with `blackbox backfill files`
+  and follow the server queue, FileFlows and recent results with `blackbox backfill status`.
+
 ## 0.1.63 (2026-12-28)
 
 - Editors can check server coverage, review and queue missing work by date and media type through Black Box.

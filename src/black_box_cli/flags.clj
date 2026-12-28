@@ -73,9 +73,10 @@
 
 (def ^:private backfill-work
   (conj backfill-dates
-        {:flag "--steps" :value "step,step" :once true :doc (str "catalog, proxy (video + audio), metadata, transcript, translation, "
+        {:flag "--steps" :value "step,step" :once true :doc (str "catalog, video_proxy, audio_copy, metadata, transcript, translation, "
                                                                  "stills, embed, shots, voices, faces, photo_proxy, photo_embed, "
-                                                                 "photo_describe, photo_faces. Missing prerequisites are included.")}))
+                                                                 "photo_describe, photo_faces. Missing prerequisites are included. "
+                                                                 "The older proxy option includes both video and audio.")}))
 
 (def commands
   "Every command: its words, the phase that built it, a summary, arguments, flags and examples."
@@ -112,18 +113,25 @@
     :summary "ask the server to refresh a month’s file listing without reading media contents"
     :flags (into [{:flag "--month" :value "YYYY-MM" :once true :doc "one month on the server"}] (output-flags false))
     :examples ["blackbox backfill scan --month 2026-09"]}
+   {:path ["backfill" "files"] :phase 16
+    :summary "preview affected filenames, steps, holds and overlaps on the server without queueing"
+    :flags (into (conj backfill-work {:flag "--offset" :value "n" :parse :int :once true
+                                      :doc "skip n files in the current preview (default 0)"})
+                 (output-flags))
+    :examples ["blackbox backfill files --month 2026-09 --steps video_proxy,audio_copy"
+               "blackbox backfill files --week 2026-09-16 --steps translation --offset 40"]}
    {:path ["backfill" "plan"] :phase 16
     :summary "review missing work, provider settings, queued steps and cost for explicit dates"
     :flags (into backfill-work (output-flags))
-    :examples ["blackbox backfill plan --week 2026-09-16 --steps proxy,transcript,translation,voices,faces,embed"
-               "blackbox backfill plan --day 2026-09-16 --kinds audio --steps proxy"]}
+    :examples ["blackbox backfill plan --week 2026-09-16 --steps video_proxy,transcript,translation,voices,faces,embed"
+               "blackbox backfill plan --day 2026-09-16 --steps audio_copy"]}
    {:path ["backfill" "queue"] :phase 16
     :summary "submit a reviewed plan to the server using identical dates, kinds and steps"
     :flags (into (conj backfill-work {:flag "--confirm" :value "digest" :once true :doc "confirm value from the reviewed plan"})
                  (output-flags))
-    :examples ["blackbox backfill queue --month 2026-09 --steps proxy,photo_proxy --confirm <digest>"]}
+    :examples ["blackbox backfill queue --month 2026-09 --steps video_proxy,photo_proxy --confirm <digest>"]}
    {:path ["backfill" "status"] :phase 16
-    :summary "show the server worker and outstanding backfill requests"
+    :summary "show server queue progress, FileFlows activity and recent results"
     :flags (output-flags)
     :examples ["blackbox backfill status" "blackbox backfill status --format json"]}
    {:path ["search"] :phase 2

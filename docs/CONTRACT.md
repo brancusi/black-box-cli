@@ -181,13 +181,13 @@ group without changing counts has no effect. When the inventory fails, the other
 
 ### Server backfill through Black Box
 
-`blackbox backfill calendar`, `scan`, `plan`, `queue` and `status` ask the running app through
+`blackbox backfill calendar`, `scan`, `files`, `plan`, `queue` and `status` ask the running app through
 `BlackBox --cli backfill request --format json` with a JSON request on stdin. The app uses the team's
 authenticated server. The CLI never contacts a node or processes media. It sends no filenames, local
 inventory, server paths, shell arguments, identities or credentials.
 
 ```json
-{"action":"plan","selection":[{"month":"2026-09","days":["16","17"]}],"kinds":["audio"],"steps":["proxy","transcript","voices"]}
+{"action":"plan","split":true,"selection":[{"month":"2026-09","days":["16","17"]}],"kinds":["audio"],"steps":["audio_copy","transcript","voices"]}
 ```
 
 - `calendar` sends action `days`. Without date flags it summarizes per month. Date flags or `--full` show days.
@@ -199,11 +199,22 @@ inventory, server paths, shell arguments, identities or credentials.
   row on this Mac. `local_only` contains groups without a server row. Missing local folders report
   `unavailable`. Counts alone cannot establish a file's identity.
 - Dates are repeatable days, a Monday–Sunday week, whole months (omit `days`) or an inclusive range.
+  `video_proxy`, `audio_copy` and `photo_proxy` are separate choices. `split` also separates prerequisites
+  in the reply. Explicitly using the legacy `proxy` keeps the combined video and audio step for that request.
+  `files` previews up to 40 affected or held files per page. It returns basenames, dates, short IDs and
+  planned or held steps. Use `--offset` to continue. If the snapshot changes, start the preview again.
+  Overlap appears in `covered`. This preview describes the card before subtracting queued steps.
+- The CLI is stateless. The Mac app owns editable drafts and sends multi-card batches from Staged.
   Plans and queue submissions require a nonempty selection and steps. The response describes the selected
   files, requested and prerequisite operations, completion, work already queued, holds, settings and charges.
   For new work, send `action` set to `queue` with the same choices and the returned `confirm` digest.
-  The server checks the plan again before accepting it. An interrupted submission can be checked with
+  The server checks the plan again before accepting it and asks the installed worker to start when it
+  queues new work. A failed wake leaves the scheduled check in place. An interrupted submission can be checked with
   `status`. Repeating an accepted submission cannot duplicate the same outstanding work.
+- `status` sends `activity`. It includes the worker, outstanding month entries, recent results and the
+  server’s read-only FileFlows snapshot. A file attempted during a pass may still be waiting for an output.
+  `progress.left` counts files with work outstanding at the last check. `cards` counts distinct cards and
+  legacy requests. `total` counts their monthly entries. Use `--full` for up to 30 recent results.
 
 ### `cut.json`
 
