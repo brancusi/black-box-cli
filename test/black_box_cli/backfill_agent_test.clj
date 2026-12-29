@@ -47,6 +47,36 @@
   (let [r (s/cli* {:stdin stdin} (concat ["--format" "json" "backfill"] args))]
     (assoc (json/parse-string (:out r) true) :exit (:exit r))))
 
+(deftest empty-recordings-are-excluded-with-a-specific-reason
+  (let [file (assoc (first (:rows page)) :step "transcript" :state "excluded" :reason "empty_audio"
+                    :queued false :needs [])
+        counts (assoc totals :total 1 :eligible 0 :ready 0 :missing 0 :verify 0 :queued 0 :excluded 1)]
+    (with-redefs [app/ask (fn [_ _ wire]
+                            (is (= {:action "gaps" :steps ["transcript"] :group "file" :state "excluded"}
+                                   (json/parse-string wire true)))
+                            [(assoc page :rows [file] :state "excluded" :files 1 :summary counts
+                                    :steps [(assoc counts :step "transcript")]) nil])]
+      (let [report (run nil "gaps" "--steps" "transcript" "--group" "file" "--state" "excluded")]
+        (is (= "empty_audio" (get-in report [:rows 0 :reason])))
+        (is (= [1 0] ((juxt :excluded :missing) (:summary report))))))))
+
+(deftest interrupted-writes-suggest-checking-the-right-receipt
+  (let [calls (atom [])
+        problem {:code "engine_unavailable" :message "The server could not answer. Server log ref ABC123."}]
+    (with-redefs [app/ask (fn [_ _ wire]
+                            (swap! calls conj (:action (json/parse-string wire true)))
+                            [nil problem])]
+      (doseq [[args advice] [[["queue" "--month" "2026-09" "--steps" "video_proxy" "--confirm" digest] "backfill status"]
+                             [["submit" "--cards" "-" "--confirm" digest] "backfill status"]
+                             [["stage" "--month" "2026-09" "--steps" "video_proxy"] "backfill staged"]
+                             [["edit" "--id" (:id card) "--operation" "earlier"] "backfill staged"]
+                             [["status" "--view" "issues"] "backfill.request.failed"]]]
+        (let [result (apply run (json/generate-string [card]) args)]
+          (is (= 1 (:exit result)))
+          (is (= problem (:error result)))
+          (is (some #(str/includes? % advice) (:help result)))))
+      (is (= ["queue" "submit" "draft" "edit" "activity"] @calls)))))
+
 (deftest gap-report-preserves-the-difference-between-files-and-rows
   (let [calls (atom [])
         args ["gaps" "--month" "2026-09" "--month" "2026-10" "--group" "file" "--state" "missing"

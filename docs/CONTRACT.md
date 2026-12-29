@@ -199,6 +199,9 @@ inventory, server paths, shell arguments, identities or credentials.
   transcription settings. Printing and translation use the corresponding transcript or photo input.
   `--group month|week|day|file` groups by period or returns one row per source and step. Weeks are labeled
   with Monday’s date. Undated sources stay under `YYYY-MM-other` and only whole months include them.
+- On servers that recognize empty recordings, `gaps --group file --state excluded` can return
+  `reason: "empty_audio"` for `transcript`, `translation`, `voices` and `faces` under the current profile.
+  This exclusion is independent of `audio_copy`. Other exclusions have different reasons.
 - `summary` and `steps` cover all selected source/step pairs before the state filter. `eligible` equals
   `ready + missing + verify`. `total` inside each adds `conditional` translations awaiting a language
   check. `excluded` and `away` are outside that total. `queued` and `blocked` can overlap a gap.
@@ -250,10 +253,45 @@ inventory, server paths, shell arguments, identities or credentials.
   The server checks the plan again before accepting it and asks the installed worker to start when it
   queues new work. A failed wake leaves the scheduled check in place. An interrupted submission can be checked with
   `status`. Repeating an accepted submission cannot duplicate the same outstanding work.
-- `status` sends `activity`. It includes the worker, outstanding month entries, recent results and the
-  server’s read-only FileFlows snapshot. A file attempted during a pass may still be waiting for an output.
-  `progress.left` counts files with work outstanding at the last check. `cards` counts distinct cards and
-  legacy requests. `total` counts their monthly entries. Use `--full` for up to 30 recent results.
+
+### Backfill activity
+
+`blackbox backfill status` sends only `{"action":"activity"}` through the app. The CLI and MCP project
+the chosen view locally. Each call reads one snapshot. It never scans, submits, wakes a worker or
+accesses media. `--fields` selects columns of the view’s rows. Use `--format json` for structured results.
+
+- `--view queue` (default) preserves the original response with `worker`, outstanding monthly entries,
+  `recent`, the processing profile and a separate FileFlows snapshot. `cards` counts distinct cards
+  and legacy requests. `total` counts monthly entries. The default shows five receipts. `--full`
+  includes up to 30. Check these after a lost submission reply. Keep any server log reference.
+- `--view active` shows the running worker’s files or photo steps. `current.attempted` and
+  `current.pass_total` refer to one pass in the worker’s units. Only a live progress record with the
+  same request key supplies `current.finished` (files minus files left). A card can span months.
+  Multiple requests can cover the same month. Match a file by request key and ID.
+  `--full` adds source size, duration, assigned and ready steps, raw measurements and FileFlows files.
+  Black Box handles backfill proxies and checks for matching incoming work in FileFlows.
+- `percent` covers a measured phase in bytes, seconds, lines or speech windows. Only fresh progress
+  in seconds with a usable speed can yield `eta_s`. `elapsed_s` uses assignment time when available,
+  falling back to the phase start or event. `update_age_s` uses server time at `checked_at`.
+  `quiet` flags 90 seconds since a counter update or 600 seconds without a report for an unmeasured
+  phase. Compare another snapshot before diagnosing a stall. Unknown measurements are null.
+- `--view stages` returns a row per checked stage. `resolved = done + skipped` and
+  `remaining = total - resolved`. `empty_audio` is part of `skipped`. `awaiting_transcript` is part
+  of `conditional`, which is part of `remaining`. `without_stages` counts queue entries lacking rows.
+  `--full` adds recent completed requests and timestamps. `source` distinguishes queue and recent rows.
+- `--view attempts` shows up to five latest file attempts for the current request. The worker’s
+  `failed_attempts` spans the run, including retries and files since recovered. A file may finish after
+  a failed attempt. Only checked outputs establish recovery.
+- `--view issues` sums the server's `pending` and `recovered` counts per request across the queue and
+  returned completed receipts. `total` is their sum. `shown` counts samples (up to five per entry).
+  Each issue refers to a file or photo step. States are `pending`, `retrying`, `limited` and `recovered`.
+  After three attempts in 24 hours, including catalog passes, `retry_after` gives the earliest eligible
+  retry time when known. The worker rechecks automatically. `--full` includes per-request summaries.
+
+The minimum app version remains 0.54.0. Stage counts, file detail and issue history arrived in
+0.55.0, 0.56.0 and 0.58.0 respectively. Older snapshots may lack these fields. Zero reported issues
+alone does not establish completion. Local editor transfers and source connections appear on the
+Mac app's Dashboard and are outside server activity.
 
 ### Local MCP tools
 
@@ -279,6 +317,10 @@ the same JSON as text. Each tool starts with `blackbox_backfill_`. Client argume
 | `queue` and `submit` to send confirmed work, possibly billable | `--allow-queue` |
 
 Call `blackbox_backfill_gaps` with `{"month":["2026-09"],"kinds":["video"],"group":"file","state":"missing"}`.
+For [backfill activity](#backfill-activity), call `blackbox_backfill_status` with
+`{"view":"active","fields":["name","stage","phase","percent","eta_s"]}` or `{"view":"issues","full":true}`.
+Omitting `view` gives the queue. The other choices are `stages` and `attempts`. Restart an existing
+stdio session after updating so the client can discover the new schema.
 For other steps try `{"week":"2026-09-16","steps":["transcript","voices","faces"],"group":"day","full":true}`.
 `month` and `day` are arrays, except `scan` takes one month string. `week`, `from` and `to` take date strings.
 `kinds` and `steps` are arrays. Use `["all"]` for all steps on `gaps`. For compact file results, add

@@ -41,7 +41,8 @@
   blackbox index [--rebuild]     build this Mac's index from media_meta (commands keep it up to date)
   blackbox status                the index's health: when it was built, what's new in media_meta, what's online-only
   blackbox backfill gaps         find missing or uncertain work from saved scans (months, calendar, inventory)
-  blackbox backfill stage        save work for review (staged, edit, files, review, submit, plan, queue, status, scan)
+  blackbox backfill status       follow the server queue (--view active, stages, attempts or issues)
+  blackbox backfill stage        save work for review (staged, edit, files, review, submit, plan, queue, scan)
   blackbox mcp                   local backfill tools for agents over stdio, read-only by default
   blackbox search <words…>       what was said (--all --month --day --path --video --limit)
   blackbox line <id>             one line in context

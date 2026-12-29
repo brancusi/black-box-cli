@@ -4,6 +4,7 @@
   (:require
    [black-box-cli.app :as app]
    [black-box-cli.backfill-input :as input]
+   [black-box-cli.backfill-status :as status]
    [black-box-cli.flags :as flags]
    [black-box-cli.meta :as meta]
    [black-box-cli.out :as out]
@@ -68,6 +69,19 @@
       (when (> (count scopes) 240) (flags/usage! spec "Select at most 240 months at a time."))
       scopes)))
 
+(defn- request-help [action code]
+  (cond
+    (= code "backfill_review") ["Check the server calendar and review a fresh plan before queueing."]
+    (#{"no-black-box" "black-box-too-old" "app_not_running" "no_server" "no_role" "server_too_old"} code)
+    (app/help-for code "editor backfill")
+    (#{"queue" "submit"} action)
+    ["Check blackbox backfill status --full for the request or receipt before considering another submission."]
+    (#{"draft" "edit"} action)
+    ["Check blackbox backfill staged on this Mac before changing the draft again."]
+    (= "engine_unavailable" code)
+    ["Check the server connection. If a log reference is shown, give it to the owner to find backfill.request.failed."]
+    :else (app/help-for code "editor backfill")))
+
 (defn- ask [{:keys [env spec]} body]
   (let [request (cond-> body
                   (#{"days" "months" "files" "plan" "stage"} (:action body)) (assoc :cached true))
@@ -76,9 +90,7 @@
             (flags/usage! spec "Choose a smaller selection or batch. The app accepts up to 64 KiB."))
         [result problem] (app/ask env ["backfill" "request"] wire)]
     (when-let [{:keys [code message]} (or problem (:error result))]
-      (out/fail! code message {:help (if (= code "backfill_review")
-                                       ["Check the server calendar and review a fresh plan before queueing."]
-                                       (app/help-for code "editor backfill"))}))
+      (out/fail! code message {:help (request-help (:action body) code)}))
     result))
 
 (defn- paging! [{:keys [opts spec]}]
@@ -239,18 +251,11 @@
       (out/fail! "bad-reply" "Black Box did not return a scan for this month."))
     [(select-keys result [:month :files]) [(str "Run blackbox backfill calendar --month " (:month scope))]]))
 
-(defn status-cmd [{:keys [opts] :as ctx}]
-  (let [{:keys [queue] :as response} (ask ctx {:action "activity"})
-        recent (:recent response)]
-    (when-not (vector? queue) (out/fail! "bad-reply" "Black Box did not return a queue."))
-    [(assoc (select-keys response [:installed :people :worker :profile :fileflows :checked_at])
-            :recent (if (:full opts) recent (vec (take 5 recent)))
-            :cards (count (set (map-indexed (fn [i entry] (or (:card entry) (:key entry) i)) queue)))
-            :total (count queue)
-            :queue (mapv #(out/pick (merge {:only [] :active_days nil :added_at nil :files nil :progress nil :card nil} %)
-                                    [:month :only :steps :added_at :card :files :progress] opts) queue))
-     ["Total counts monthly entries. One card can span several months."
-      "Progress is the last catalog check. FileFlows handles arrivals separately. Use --full for more history."]]))
+(defn status-cmd
+  "One activity request, regardless of the selected view."
+  [{:keys [spec opts] :as ctx}]
+  (status/validate! spec opts)
+  (status/report (ask ctx {:action "activity"}) opts))
 
 (defn- work-request [{:keys [spec] :as ctx} action]
   (let [dates (selection ctx true)

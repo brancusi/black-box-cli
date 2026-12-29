@@ -118,6 +118,42 @@
         (is (= -32602 (get-in rejected [:error :code])))
         (is (= [{:action "activity"}] @calls))))))
 
+(deftest activity-views-over-both-mcp-protocols
+  (let [calls (atom [])
+        views ["queue" "active" "stages" "attempts" "issues"]
+        activity {:worker {:key "a" :running true :active [{:name "A.mov" :event "proxy.start"}]
+                           :failures 3 :recent_attempts [{:name "B.wav" :state "finished" :recovered true}]}
+                  :queue [{:key "a" :month "2026-09" :steps ["video_proxy"]
+                           :progress {:stages [{:id "video_proxy" :done 1 :skipped 0 :total 2}]
+                                      :issues {:pending 0 :recovered 1 :items [{:state "recovered" :name "B.wav"}]}}}]}]
+    (with-redefs [app/ask (fn [_ _ body]
+                            (swap! calls conj (json/parse-string body true))
+                            [activity nil])]
+      (doseq [modern? [true false]]
+        (reset! calls [])
+        (let [requests (concat [listing] (map-indexed #(call (+ 3 %1) "status" {:view %2}) views)
+                               [(call 8 "status" {:view "active" :fields ["name" "stage"]})
+                                (call 9 "status" {:view "retry"})
+                                (call 10 "status" {:view "issues" :queue true})])
+              [tools & replies] (if modern?
+                                  (session [] (map #(assoc-in % [:params :_meta] metadata) requests))
+                                  (rest (session [] (cons hello requests))))
+              schema (first (filter #(= "blackbox_backfill_status" (:name %)) (get-in tools [:result :tools])))
+              [queue active stages attempts issues picked] (map #(get-in % [:result :structuredContent]) replies)]
+          (is (= views (get-in schema [:inputSchema :properties :view :enum])))
+          (is (true? (get-in schema [:annotations :readOnlyHint])))
+          (is (= "2026-09" (get-in queue [:queue 0 :month])))
+          (is (= "video_proxy" (get-in active [:active 0 :stage])))
+          (is (= 1 (get-in stages [:stages 0 :active])))
+          (is (true? (get-in attempts [:attempts 0 :recovered])))
+          (is (= [3 0 1] ((juxt :failed_attempts :pending :recovered) issues)))
+          (is (= [{:name "A.mov" :stage "video_proxy"}] (:active picked)))
+          (doseq [{:keys [result]} (take 6 replies)]
+            (is (false? (:isError result)))
+            (is (= (:structuredContent result) (json/parse-string (get-in result [:content 0 :text]) true))))
+          (is (= [-32602 -32602] (mapv #(get-in % [:error :code]) (drop 6 replies))))
+          (is (= (repeat 6 {:action "activity"}) @calls)))))))
+
 (deftest invalid-requests-and-malformed-input-do-not-stop-stdio
   (let [[_ parse invalid unknown trailing ping]
         (session [] [hello "{" (request nil "tools/list" {}) (request 3 "shell" {}) "{}{}" (request 4 "ping" {})])]

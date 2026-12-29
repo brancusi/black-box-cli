@@ -4,7 +4,9 @@
   commands it names."
   (:require
    [babashka.fs :as fs]
+   [black-box-cli.backfill-input :as input]
    [black-box-cli.flags :as flags]
+   [black-box-cli.mcp-tools :as mcp-tools]
    [black-box-cli.setup :as setup]
    [black-box-cli.support :as s]
    [black-box-cli.version :as version]
@@ -107,6 +109,23 @@
           (json/generate-string {"hooks" {"SessionStart" [{"hooks" [{"type" "command" "command" hook-command}]}]}}))
     (is (= [["claude" "skill" "updated"] ["claude" "hook" "already installed"]] (take 2 (results (setup! home)))))
     (is (str/includes? (slurp skill) setup/marker))))
+
+(deftest updating-the-managed-skills-teaches-the-shipped-status-tools
+  (let [home (home-with ".claude" ".codex")
+        paths (mapv #(file home % "skills" "blackbox" "SKILL.md") [".claude" ".agents"])
+        tool (get (into {} (mcp-tools/available {})) "status")]
+    (doseq [path paths]
+      (fs/create-dirs (fs/parent path))
+      (spit path (str setup/marker "\n<!-- blackbox skill 0.1.0 -->\nold\n")))
+    (is (= ["updated" "updated"] (mapv :result (filter #(= "skill" (:part %)) (:parts (setup! home))))))
+    (let [text (slurp (first paths))
+          examples (map #(json/parse-string (second %) true) (re-seq #"`(\{\"view\":[^\n`]+\})`" text))]
+      (is (= text (slurp (second paths)) (setup/skill-text "~/.local/bin/blackbox")))
+      (is (str/includes? text "blackbox_backfill_status"))
+      (is (= (set (rest input/status-views))
+             (set (map second (re-seq #"blackbox backfill status --view ([a-z]+)" text)))))
+      (is (seq examples))
+      (is (every? #(mcp-tools/options tool %) examples)))))
 
 (deftest a-running-session-hears-of-a-new-skill
   (let [home (home-with ".claude")

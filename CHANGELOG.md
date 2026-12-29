@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.66 (2026-12-29)
+
+- Follow each active file with `blackbox backfill status --view active`. See measured progress and time
+  left for the current phase, alongside separate FileFlows activity.
+- Use `--view stages`, `--view attempts` and `--view issues` to distinguish finished work, skips,
+  retry limits and recoveries. The read-only MCP status tool accepts the same views.
+- The Black Box skill for Codex and Claude explains how to read these results and check uncertain
+  submissions. Older servers can omit details.
+
 ## 0.1.65 (2026-12-28)
 
 - Find missing work from saved server scans with `blackbox backfill gaps`. Filter by date, kind, step

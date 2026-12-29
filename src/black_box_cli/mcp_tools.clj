@@ -41,7 +41,7 @@
 
 (def ^:private definitions
   ;; The last column gates both discovery and execution. Reads remain available without any switch.
-  [["gaps" "Find saved catalog gaps. Defaults to all proxy types. Missing is confirmed, verify needs checking. Group by file for basenames and reasons. Check unscanned before concluding coverage."
+  [["gaps" "Find saved catalog gaps. Defaults to all proxy types. Missing is confirmed, verify needs checking. Group by file for basenames and reasons. Use state excluded to see empty_audio on speech steps. Check unscanned before concluding coverage."
     (assoc dates :group (strings input/groups) :state (strings input/states)
            :steps (items (strings (conj input/steps "all")) (count input/steps))
            :offset offset :limit {:type "integer" :minimum 1 :maximum 100} :snapshot digest)]
@@ -50,7 +50,8 @@
    ["calendar" "Saved coverage by media type. Full adds daily step counts. Compare explicitly checks this Mac’s proxy directory entries."
     (assoc dates :compare {:type "boolean"})]
    ["inventory" "Count this Mac’s proxy directory entries by date and kind. Local availability alone cannot establish server coverage." dates]
-   ["status" "Read server queue, active steps, progress, FileFlows and recent results." {}]
+   ["status" "Read one server snapshot. Choose queue (default), active for file phases and separate FileFlows activity, stages for checked counts, attempts for recent outcomes or issues for pending failures, recoveries and retry times. Older servers may omit details."
+    {:view (strings input/status-views)}]
    ["staged" "List unsent cards saved on this Mac." {}]
    ["files" "Preview filenames, holds and overlap. Choose dates and steps, or staged or cards for the last card in a batch."
     (assoc (merge work (batch false)) :offset offset)]

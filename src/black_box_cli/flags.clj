@@ -122,6 +122,7 @@
                        {:flag "--snapshot" :value "digest" :once true :doc "fail if the results changed since the first page"})
                  (output-flags))
     :examples ["blackbox backfill gaps" "blackbox backfill gaps --month 2026-09 --kinds video --state missing --group file"
+               "blackbox backfill gaps --steps transcript,translation --group file --state excluded"
                "blackbox backfill gaps --group week --steps transcript,voices,faces --state verify"
                "blackbox backfill gaps --week 2026-09-16 --steps all --group day --format json"]
     :about (str "Gaps include missing, verify and conditional. Only missing is confirmed. A week starts Monday.\n"
@@ -197,8 +198,13 @@
     :examples ["blackbox backfill queue --month 2026-09 --steps video_proxy,photo_proxy --confirm <digest>"]}
    {:path ["backfill" "status"] :phase 16
     :summary "show server queue progress, FileFlows activity and recent results"
-    :flags (output-flags)
-    :examples ["blackbox backfill status" "blackbox backfill status --format json"]}
+    :flags (into [{:flag "--view" :value "queue|active|stages|attempts|issues" :once true
+                   :doc "queue (default), active files, stage counts, recent attempts or reported issues"}]
+                 (output-flags))
+    :examples ["blackbox backfill status" "blackbox backfill status --view active --fields name,phase,percent,eta_s"
+               "blackbox backfill status --view stages" "blackbox backfill status --view issues --format json"
+               "blackbox backfill status --view attempts"]
+    :about "Each view reads one server snapshot. Percent and ETA describe the current phase. Failed attempts can recover.\nUse --view issues for pending work and retry times. Older servers can omit these details.\n"}
    {:path ["mcp"] :phase 17
     :summary "serve Black Box backfill tools over local MCP stdio, read-only by default"
     :flags [{:flag "--allow-stage" :once true :doc "also allow saving a draft on this Mac"}

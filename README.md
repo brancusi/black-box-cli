@@ -10,6 +10,9 @@ few things only it can do (picture-search queries, stills from the originals, Re
 Use `blackbox backfill gaps` to find missing proxies from saved scans. For example,
 `blackbox backfill gaps --month 2026-09 --state missing --group file --kinds video` lists confirmed video gaps.
 Use `blackbox backfill calendar --compare` to check server coverage against local downloads.
+Follow active files with `blackbox backfill status --view active`. Use `--view stages` for checked
+counts, `--view attempts` for recent outcomes and `--view issues` for retry times and recoveries.
+These [queue views](docs/CONTRACT.md#backfill-activity) use a single read-only request each.
 `blackbox mcp` serves [local MCP tools](docs/CONTRACT.md#local-mcp-tools) over stdio, read-only by default.
 Review filenames and charges before submitting work. On its own it's a
 reference for an agent-first CLI in Babashka more than a tool you can use as is.
