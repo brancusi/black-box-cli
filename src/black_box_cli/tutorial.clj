@@ -55,6 +55,8 @@
            ["blackbox backfill plan --week 2026-09-16 --steps video_proxy,audio_copy" "review missing work and estimates for Monday through Sunday"]
            ["blackbox backfill queue --week 2026-09-16 --steps video_proxy,audio_copy --confirm <digest>" "after approval, use the confirm value from the plan"]
            ["blackbox backfill status" "follow the server worker, FileFlows activity and recent results"]
+           ["blackbox backfill retries --month 2024-06 --reason deepgram-payment" "after a top-up, review the files held for insufficient credits"]
+           ["blackbox backfill reset-retries --month 2024-06 --reason deepgram-payment --confirm <digest>" "after approval, resume reviewed work with its original history and charges"]
            ["blackbox mcp" "use as the server command in an MCP client for read-only backfill tools"]
            ["blackbox index" "read what Dropbox has brought down (seconds; your agent does it when it's needed)"]
            ["blackbox tutorial --open" "this tutorial, animated, in your browser"]

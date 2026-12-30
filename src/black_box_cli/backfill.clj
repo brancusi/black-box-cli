@@ -71,11 +71,15 @@
 
 (defn- request-help [action code]
   (cond
+    (and (#{"retries" "reset_retries"} action) (= code "backfill_review"))
+    ["Check blackbox backfill status --view issues. Review the month and reason again with blackbox backfill retries."]
     (= code "backfill_review") ["Check the server calendar and review a fresh plan before queueing."]
     (#{"no-black-box" "black-box-too-old" "app_not_running" "no_server" "no_role" "server_too_old"} code)
     (app/help-for code "editor backfill")
     (#{"queue" "submit"} action)
     ["Check blackbox backfill status --full for the request or receipt before considering another submission."]
+    (= action "reset_retries")
+    ["Check blackbox backfill status --view issues. If the receipt was lost, resend only the same confirmation."]
     (#{"draft" "edit"} action)
     ["Check blackbox backfill staged on this Mac before changing the draft again."]
     (= "engine_unavailable" code)
@@ -250,6 +254,65 @@
     (when-not (and (= (:month scope) (:month result)) (nat-int? (:files result)))
       (out/fail! "bad-reply" "Black Box did not return a scan for this month."))
     [(select-keys result [:month :files]) [(str "Run blackbox backfill calendar --month " (:month scope))]]))
+
+(defn- speech-estimate? [total {:keys [provider recordings known_seconds unknown_length estimated_usd] :as speech}]
+  (if total
+    (and (#{"deepgram" "local"} provider)
+         (pos-int? recordings) (<= recordings total) (nat-int? unknown_length) (<= unknown_length recordings)
+         (number? known_seconds) (<= 0 known_seconds)
+         (if (pos? unknown_length)
+           (nil? estimated_usd)
+           (and (number? estimated_usd) (<= 0 estimated_usd))))
+    (nil? speech)))
+
+(defn- retry-report? [{:keys [month reason confirm]} {:keys [state files attempts steps sample notice receipt] :as reply}]
+  (and (= month (:month reply)) (= reason (:reason reply))
+       (nat-int? files) (nat-int? attempts) (<= files attempts)
+       (map? steps) (= (zero? files) (empty? steps))
+       (every? #(and (pos-int? %) (<= % files)) (vals steps))
+       (speech-estimate? (:transcript steps) (:speech reply))
+       (vector? sample) (= (min 5 files) (count sample))
+       (every? #(and (string? %) (re-matches #"[0-9a-f]{16}" %)) sample)
+       (string? notice) (not (str/blank? notice))
+       (if confirm
+         (and (pos? files) (#{"reset" "already_reset"} state) (= receipt confirm) (nil? (:confirm reply)))
+         (and (nil? receipt)
+              (if (pos? files)
+                (and (= "review" state) (input/digest? (:confirm reply)))
+                (and (= "empty" state) (zero? attempts) (nil? (:confirm reply))))))))
+
+(defn- retries [{:keys [spec opts] :as ctx} apply?]
+  (let [{:keys [month reason confirm]} opts
+        scope (month! spec month)]
+    (when-not (some #{reason} input/retry-reasons)
+      (flags/usage! spec (str "Choose --reason from " (str/join ", " input/retry-reasons))))
+    (when (and apply? (not (input/digest? confirm)))
+      (flags/usage! spec "Use --confirm with the digest returned by blackbox backfill retries."))
+    (let [body (cond-> {:action (if apply? "reset_retries" "retries") :selection [scope] :reason reason}
+                 apply? (assoc :confirm confirm))
+          {:keys [state wake installed] :as reply} (ask ctx body)]
+      (when-not (retry-report? opts reply)
+        (out/fail! "bad-reply" "Black Box did not return a matching retry report."
+                   {:help (request-help (:action body) "bad-reply")}))
+      [(select-keys reply [:state :month :reason :files :attempts :steps :speech :sample :notice :confirm :receipt :installed :wake])
+       (case state
+         "empty" ["No eligible limited failures matched. Check blackbox backfill status --view issues for other holds."]
+         "review" ["Confirm the cause is fixed and review any paid steps before resuming."
+                   (str "blackbox backfill reset-retries --month " month " --reason " reason " --confirm " (:confirm reply))]
+         (cond-> ["Check blackbox backfill status --view issues for progress. A reset is not a completion receipt."]
+           (= state "already_reset") (conj "This confirmation was already applied. No further attempts were released.")
+           (false? installed) (conj "The server worker is not installed. Queued work will wait.")
+           (false? wake) (conj "The worker did not wake. The normal schedule still applies.")))])))
+
+(defn retries-cmd
+  "Review eligible limited failures with one explicit month and cause."
+  [ctx]
+  (retries ctx false))
+
+(defn reset-retries-cmd
+  "Apply a reviewed retry reset to already queued work."
+  [ctx]
+  (retries ctx true))
 
 (defn status-cmd
   "One activity request, regardless of the selected view."

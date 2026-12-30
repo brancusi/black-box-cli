@@ -24,6 +24,7 @@ blackbox index [--rebuild] [--progress]   build or refresh the cache from media_
 blackbox status                           the cache's health, last build, what's pending or online-only
 blackbox backfill gaps|months|calendar|inventory              inspect saved and local coverage
 blackbox backfill status [--view queue|active|stages|attempts|issues]    read the server's activity report
+blackbox backfill retries|reset-retries --month YYYY-MM --reason CAUSE   review a hold, then resume with --confirm
 blackbox backfill files|plan|queue|stage|staged|edit|review|submit|scan   review and request server work
 blackbox mcp                                                  local stdio tools using the backfill handlers
 blackbox search <words…> [--all] [--person NAME] [--month YYYY-MM] [--day YYYY-MM-DD] [--path P] [--video] [--limit N]

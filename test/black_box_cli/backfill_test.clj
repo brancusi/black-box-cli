@@ -28,6 +28,41 @@
 
 (def ^:private digest (apply str (repeat 64 "a")))
 
+(deftest scoped-retry-review-and-receipt
+  (let [scope ["--month" "2024-06" "--reason" "deepgram-payment"]
+        query {:selection [{:month "2024-06"}] :reason "deepgram-payment"}
+        review {:month "2024-06" :reason "deepgram-payment" :files 1 :attempts 2 :steps {:transcript 1}
+                :speech {:provider "deepgram" :recordings 1 :known_seconds 30 :unknown_length 0 :estimated_usd 0.0056}
+                :sample ["0123456789abcdef"] :notice "Existing charges may resume."}
+        {:keys [run body calls]} (runner (assoc review :state "review" :confirm digest))]
+    (doseq [args [["retries"] ["retries" "--month" "2024-06"] ["retries" "--month" "2024-13" "--reason" "storage-full"]
+                  ["retries" "--month" "2024-06" "--reason" "all"]
+                  (concat ["retries"] scope ["--confirm" digest])
+                  (concat ["retries"] scope ["--month" "2024-05"])
+                  (concat ["reset-retries"] scope)
+                  (concat ["reset-retries"] scope ["--confirm" "bad"])
+                  (concat ["reset-retries"] scope ["--confirm" digest "--path" "other"])]]
+      (is (= 2 (:exit (apply run args))) args))
+    (is (empty? (calls)))
+    (let [reply (apply run "retries" scope)]
+      (is (= [0 1 2 digest] ((juxt :exit :files :attempts :confirm) reply)))
+      (is (= (:speech review) (:speech reply)))
+      (is (= (assoc query :action "retries") (body)))
+      (is (= ["--cli backfill request --format json"] (calls))))
+    (doseq [state ["reset" "already_reset"]]
+      (let [{:keys [run body]} (runner (assoc review :state state :receipt digest :wake false))
+            reply (apply run "reset-retries" (concat scope ["--confirm" digest]))]
+        (is (= [0 state digest] ((juxt :exit :state :receipt) reply)))
+        (is (some #(str/includes? % "normal schedule") (:help reply)))
+        (is (= (assoc query :action "reset_retries" :confirm digest) (body)))))
+    (let [{:keys [run]} (runner (assoc (dissoc review :speech) :state "empty" :files 0 :attempts 0 :steps {} :sample []))]
+      (is (= "empty" (:state (apply run "retries" scope)))))
+    (doseq [bad [{:receipt "wrong"} {:month "2024-07"} {:reason "storage-full"} {:sample []}
+                 {:state "planned"} {:attempts 0} {:steps {}} {:confirm digest} {:speech nil}
+                 {:speech (assoc (:speech review) :unknown_length 1)}]]
+      (let [{:keys [run]} (runner (merge review {:state "reset" :receipt digest} bad))]
+        (is (= "bad-reply" (get-in (apply run "reset-retries" (concat scope ["--confirm" digest])) [:error :code])))))))
+
 (deftest calendar-scopes
   (let [scope #(backfill/selection {:opts %} true)]
     (is (= [{:month "2025-12" :days ["29" "30" "31"]} {:month "2026-01" :days ["01" "02" "03" "04"]}]

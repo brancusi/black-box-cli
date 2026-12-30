@@ -42,6 +42,7 @@
   blackbox status                the index's health: when it was built, what's new in media_meta, what's online-only
   blackbox backfill gaps         find missing or uncertain work from saved scans (months, calendar, inventory)
   blackbox backfill status       follow the server queue (--view active, stages, attempts or issues)
+  blackbox backfill retries      review retry limits by month and cause before reset-retries
   blackbox backfill stage        save work for review (staged, edit, files, review, submit, plan, queue, scan)
   blackbox mcp                   local backfill tools for agents over stdio, read-only by default
   blackbox search <words…>       what was said (--all --month --day --path --video --limit)
@@ -155,6 +156,8 @@ Nothing prompts. `blackbox <command> --help` for a command's flags and examples.
    ["backfill" "plan"] backfill/plan-cmd
    ["backfill" "queue"] backfill/queue-cmd
    ["backfill" "status"] backfill/status-cmd
+   ["backfill" "retries"] backfill/retries-cmd
+   ["backfill" "reset-retries"] backfill/reset-retries-cmd
    ["search"] archive/search-cmd
    ["line"] archive/line-cmd
    ["transcript"] archive/transcript-cmd

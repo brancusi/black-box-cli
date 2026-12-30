@@ -13,6 +13,8 @@
    "photo_proxy" "photo_embed" "photo_describe" "voices" "faces" "photo_faces"])
 (def groups "Gap report granularities." ["month" "week" "day" "file"])
 (def status-views "Local projections of a single activity response." ["queue" "active" "stages" "attempts" "issues"])
+(def retry-reasons "Failure classes the server can release after a review."
+  ["deepgram-payment" "storage-full" "audio-mix" "picture-index"])
 (def states
   "Coverage and evidence filters, including overlapping queue and hold flags."
   ["gaps" "all" "ready" "missing" "verify" "conditional" "blocked" "queued" "away" "excluded"

@@ -41,7 +41,8 @@
     (let [[init tools ping] (session [] [hello initialized listing (request "id" "ping" {})])]
       (is (= "2025-11-25" (get-in init [:result :protocolVersion])))
       (is (= "blackbox" (get-in init [:result :serverInfo :name])))
-      (is (= 9 (count (enabled tools))))
+      (is (= 10 (count (enabled tools))))
+      (is (contains? (enabled tools) "blackbox_backfill_retries"))
       (is (contains? (enabled tools) "blackbox_backfill_gaps"))
       (is (every? #(and (true? (get-in % [:annotations :readOnlyHint]))
                         (false? (get-in % [:inputSchema :additionalProperties])))
@@ -64,14 +65,16 @@
                             [nil {:code "no_server" :message "Test server offline."}])]
       (let [write [(call 3 "stage" choices) (call 4 "queue" (assoc choices :confirm digest))
                    (call 5 "submit" {:cards [card] :confirm digest}) (call 6 "scan" {:month "2026-09"})
-                   (call 7 "edit" {:id (:id card) :operation "earlier"})]]
+                   (call 7 "edit" {:id (:id card) :operation "earlier"})
+                   (call 8 "reset_retries" {:month "2024-06" :reason "deepgram-payment" :confirm digest})]]
         (doseq [[flags allowed] [[[] []] [["--allow-stage"] ["stage"]] [["--allow-edit"] ["edit"]]
-                                 [["--allow-queue"] ["queue" "submit"]] [["--allow-scan"] ["scan"]]]]
+                                 [["--allow-queue"] ["queue" "submit"]] [["--allow-scan"] ["scan"]]
+                                 [["--allow-retry-reset"] ["reset_retries"]]]]
           (reset! calls [])
           (let [[_ tools & answers] (session flags (concat [hello listing] write))]
-            (is (= (+ 9 (count allowed)) (count (enabled tools))))
+            (is (= (+ 10 (count allowed)) (count (enabled tools))))
             (is (= (mapv #(if (= % "stage") "draft" %) allowed) (mapv :action @calls)))
-            (doseq [[name reply] (map vector ["stage" "queue" "submit" "scan" "edit"] answers)]
+            (doseq [[name reply] (map vector ["stage" "queue" "submit" "scan" "edit" "reset_retries"] answers)]
               (if (some #{name} allowed)
                 (is (= "no_server" (get-in reply [:result :structuredContent :error :code])))
                 (is (= -32602 (get-in reply [:error :code]))))))))
@@ -83,6 +86,39 @@
         (is (= -32602 (get-in denied [:error :code]) (get-in invalid [:error :code])))
         (is (= 5 (:id ping)))
         (is (empty? @calls))))))
+
+(deftest retry-tools-have-closed-scopes-and-use-the-reviewed-body
+  (let [calls (atom [])
+        scope {:month "2024-06" :reason "deepgram-payment"}
+        reset (assoc scope :confirm digest)
+        data (assoc scope :files 1 :attempts 2 :steps {:transcript 1} :sample ["0123456789abcdef"]
+                    :speech {:provider "deepgram" :recordings 1 :known_seconds 0 :unknown_length 1 :estimated_usd nil}
+                    :notice "Existing work may resume.")]
+    (with-redefs [app/ask (fn [_ _ body]
+                            (let [query (json/parse-string body true)]
+                              (swap! calls conj query)
+                              [(if (= "retries" (:action query))
+                                 (assoc data :state "review" :confirm digest)
+                                 (assoc data :state "reset" :receipt digest :wake false)) nil]))]
+      (let [bad [scope (assoc reset :reason "all") (assoc reset :month ["2024-06"])
+                 (assoc reset :by "editor") (assoc reset :steps ["transcript"]) (assoc reset :confirm "short")]
+            [_ tools preview receipt & invalid]
+            (session ["--allow-retry-reset"]
+                     (concat [hello listing (call 3 "retries" scope) (call 4 "reset_retries" reset)
+                              (call 5 "retries" reset) (dissoc (call 6 "reset_retries" reset) :id)]
+                             (map-indexed #(call (+ 7 %1) "reset_retries" %2) bad)))
+            tool (first (filter #(= "blackbox_backfill_reset_retries" (:name %)) (get-in tools [:result :tools])))]
+        (is (false? (get-in tool [:annotations :readOnlyHint])))
+        (is (true? (get-in tool [:annotations :destructiveHint])))
+        (is (= ["month" "reason" "confirm"] (get-in tool [:inputSchema :required])))
+        (is (= digest (get-in preview [:result :structuredContent :confirm])
+               (get-in receipt [:result :structuredContent :receipt])))
+        (is (false? (get-in receipt [:result :structuredContent :wake])))
+        (is (= (:speech data) (get-in preview [:result :structuredContent :speech])))
+        (is (every? #(= -32602 (get-in % [:error :code])) invalid))
+        (is (= [{:action "retries" :selection [{:month "2024-06"}] :reason "deepgram-payment"}
+                {:action "reset_retries" :selection [{:month "2024-06"}] :reason "deepgram-payment" :confirm digest}]
+               @calls))))))
 
 (deftest tool-calls-are-typed-and-stay-on-the-same-connection
   (let [calls (atom [])]

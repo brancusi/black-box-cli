@@ -80,6 +80,10 @@
 (def ^:private backfill-work
   (conj backfill-dates (update (peek backfill-card) :doc str " The older proxy option includes both video and audio.")))
 
+(def ^:private retry-scope
+  [{:flag "--month" :value "YYYY-MM" :once true :doc "one queued month on the server"}
+   {:flag "--reason" :value "cause" :once true :doc "deepgram-payment, storage-full, audio-mix or picture-index"}])
+
 (def ^:private batch-input
   [{:flag "--staged" :once true :doc "use the cards in this Mac’s Staged tab, in order"}
    {:flag "--cards" :value "-" :once true :doc "read a JSON array of cards from stdin (never a path)"}])
@@ -196,6 +200,16 @@
     :flags (into (conj backfill-work {:flag "--confirm" :value "digest" :once true :doc "confirm value from the reviewed plan"})
                  (output-flags))
     :examples ["blackbox backfill queue --month 2026-09 --steps video_proxy,photo_proxy --confirm <digest>"]}
+   {:path ["backfill" "retries"] :phase 17
+    :summary "review retry limits for one month and cause on existing requests without starting work"
+    :flags (into retry-scope (output-flags false))
+    :examples ["blackbox backfill retries --month 2024-06 --reason deepgram-payment"]}
+   {:path ["backfill" "reset-retries"] :phase 17
+    :summary "release only the reviewed failed attempts and let existing work resume, including paid steps"
+    :flags (into (conj retry-scope {:flag "--confirm" :value "digest" :once true :doc "exact digest from backfill retries"})
+                 (output-flags false))
+    :examples ["blackbox backfill reset-retries --month 2024-06 --reason deepgram-payment --confirm <digest>"]
+    :about "Check the cause first. Attempt history, completed results and the usual retry limit are kept.\n"}
    {:path ["backfill" "status"] :phase 16
     :summary "show server queue progress, FileFlows activity and recent results"
     :flags (into [{:flag "--view" :value "queue|active|stages|attempts|issues" :once true
@@ -210,6 +224,7 @@
     :flags [{:flag "--allow-stage" :once true :doc "also allow saving a draft on this Mac"}
             {:flag "--allow-edit" :once true :doc "also allow changing or removing existing unsent cards on this Mac"}
             {:flag "--allow-queue" :once true :doc "also allow reviewed work to be submitted to the server"}
+            {:flag "--allow-retry-reset" :once true :doc "also allow confirmed retry resets on existing work, including paid steps"}
             {:flag "--allow-scan" :once true :doc "also allow a new server storage listing for one month"}]
     :examples ["blackbox mcp" "blackbox mcp --allow-stage"]
     :about "Use as a local MCP server command. JSON-RPC only on stdin and stdout. Each permission is independent.\n"}

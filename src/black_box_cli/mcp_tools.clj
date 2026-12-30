@@ -30,6 +30,7 @@
    :week (assoc date-input :description "Any date in the Monday to Sunday week.")
    :from date-input :to date-input :kinds kinds})
 (def ^:private work (assoc dates :steps steps))
+(def ^:private retry-scope {:month month-input :reason (strings input/retry-reasons)})
 
 (defn- batch [submit?]
   (let [day {:type "string" :pattern "^([0-9]{2}|other)$"}
@@ -52,6 +53,10 @@
    ["inventory" "Count this Mac’s proxy directory entries by date and kind. Local availability alone cannot establish server coverage." dates]
    ["status" "Read one server snapshot. Choose queue (default), active for file phases and separate FileFlows activity, stages for checked counts, attempts for recent outcomes or issues for pending failures, recoveries and retry times. Older servers may omit details."
     {:view (strings input/status-views)}]
+   ["retries" "Review limited failures on existing requests for one month and cause. Starts no work. Keep the confirmation digest."
+    retry-scope ["month" "reason"]]
+   ["reset-retries" "Release only reviewed failures after fixing the cause and obtaining user approval. Paid work may resume. Keep the same month, reason and confirmation digest."
+    (assoc retry-scope :confirm digest) ["month" "reason" "confirm"] :allow-retry-reset]
    ["staged" "List unsent cards saved on this Mac." {}]
    ["files" "Preview filenames, holds and overlap. Choose dates and steps, or staged or cards for the last card in a batch."
     (assoc (merge work (batch false)) :offset offset)]
@@ -75,12 +80,12 @@
   [permissions]
   (for [[op description props required permission] definitions
         :when (or (nil? permission) (permission permissions))]
-    [op {:name (str "blackbox_backfill_" op)
+    [op {:name (str "blackbox_backfill_" (str/replace op "-" "_"))
          :description description
          :inputSchema (object (cond-> (assoc props :full {:type "boolean" :description "Include all report details."})
                                 (#{"gaps" "calendar" "inventory" "status" "files" "plan" "queue"} op)
                                 (assoc :fields fields)) required)
-         :annotations {:readOnlyHint (nil? permission) :destructiveHint (boolean (#{:allow-queue :allow-edit} permission))
+         :annotations {:readOnlyHint (nil? permission) :destructiveHint (boolean (#{:allow-queue :allow-edit :allow-retry-reset} permission))
                        :openWorldHint (not (#{"inventory" "staged"} op))}}]))
 
 (defn- accepts? [{:keys [type enum pattern properties required items minItems maxItems uniqueItems minimum maximum]} v]

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.67 (2026-12-30)
+
+- After a top-up, use `blackbox backfill retries` to review a month’s payment failures and
+  `backfill reset-retries` to resume existing work. The server keeps the original attempts.
+  MCP includes the review by default. Resetting requires `--allow-retry-reset` and the review
+  digest. Requires Black Box 0.59.0 on both Macs.
+
 ## 0.1.66 (2026-12-29)
 
 - Follow each active file with `blackbox backfill status --view active`. See measured progress and time
